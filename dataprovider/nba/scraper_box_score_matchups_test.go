@@ -21,16 +21,13 @@ func TestBoxScoreMatchupsScraper(t *testing.T) {
 		WithMatchupTimeout(3*time.Minute),
 	)
 	matchupScraper.FetchRetryBackoff = 5 * time.Second
-	matchupScraper.NetworkHeaders = NetworkHeaders
 	matchuprunner := runner.NewMatchupRunner(
 		runner.MatchupRunnerConfig[model.Matchup]{
-			Scraper:   matchupScraper,
-			KeepAlive: true,
+			Scraper: matchupScraper,
 		},
 	)
 	matchups, err := matchuprunner.Run()
 	if err != nil {
-		matchupScraper.Close()
 		t.Fatal(err)
 	}
 	// 2025-11-13 has 3 games; only scrape TOR @ CLE
@@ -41,14 +38,12 @@ func TestBoxScoreMatchupsScraper(t *testing.T) {
 		}
 	}
 	if len(tested) != 1 {
-		matchupScraper.Close()
 		t.Fatalf("expected event 0022500225 on 2025-11-13, got %d matching matchups", len(tested))
 	}
 	boxscorescraper := NewBoxScoreMatchupsScraper(
 		WithBoxScoreMatchupsTimeout(3 * time.Minute),
 	)
 	boxscorescraper.FetchRetryBackoff = 5 * time.Second
-	boxscorescraper.DocumentRetriever = matchupScraper.DocumentRetriever
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreMatchups]{
 			Scraper:     boxscorescraper,

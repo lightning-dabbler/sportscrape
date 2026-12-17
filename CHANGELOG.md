@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The NBA.com provider now retrieves Next.js data directly over HTTP without a browser. Each attempt shares one timeout across JSON retrieval and deployment discovery. Configuration errors surface through scraper outputs.
+- **Breaking for NBA library users** — `nba.Scraper` no longer embeds `BaseDocumentScraper`. Remove `DocumentRetriever` assignments, browser setup and `KeepAlive` used to share a browser. Let each runner manage its scraper. The promoted `FetchDoc` method and `nba.Selector` are gone. Feed names, CLI commands and output schemas are unchanged.
+
 ## [1.10.1] - 2026-10-07
 ### Changed
 - nfl injuries skips entries without a GSIS ID (`player_id`): they come from a duplicate person record that repeats the player's entry for the week, e.g. Brock Wright (DET) in 2021 REG week 18 and 2022 REG week 9 (#170)

@@ -43,7 +43,6 @@ type NBAExtractor struct {
 	Format            string
 	S3Config          exporters.S3Config
 	ParquetOptions    []exporters.ParquetConfigOption
-	matchupScraper    *nba.MatchupScraper
 }
 
 func (e *NBAExtractor) ValidateFeed() error {
@@ -124,30 +123,22 @@ func (e *NBAExtractor) period() nba.Period {
 	}
 }
 
-func (e *NBAExtractor) retrieveMatchup(keepAlive bool) ([]model.Matchup, error) {
+func (e *NBAExtractor) retrieveMatchup() ([]model.Matchup, error) {
 	scraper := nba.NewMatchupScraper(
 		nba.WithMatchupDate(e.Date),
 		nba.WithMatchupTimeout(e.Timeout),
 	)
-	scraper.NetworkHeaders = nba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	m, err := runner.NewMatchupRunner(
+	return runner.NewMatchupRunner(
 		runner.MatchupRunnerConfig[model.Matchup]{
-			Scraper:   scraper,
-			KeepAlive: keepAlive,
+			Scraper: scraper,
 		},
 	).Run()
-	if err != nil {
-		scraper.Close()
-		return m, err
-	}
-	e.matchupScraper = scraper
-	return m, err
 }
 
 func (e *NBAExtractor) scrapeMatchup(ctx context.Context) error {
-	matchups, err := e.retrieveMatchup(false)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
@@ -159,7 +150,6 @@ func (e *NBAExtractor) scrapeMatchupPeriods(ctx context.Context) error {
 		nba.WithMatchupPeriodsDate(e.Date),
 		nba.WithMatchupPeriodsTimeout(e.Timeout),
 	)
-	scraper.NetworkHeaders = nba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	matchups, err := runner.NewMatchupRunner(
@@ -174,12 +164,11 @@ func (e *NBAExtractor) scrapeMatchupPeriods(ctx context.Context) error {
 }
 
 func (e *NBAExtractor) scrapeLiveBoxScore(ctx context.Context) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
 	scraper := nba.NewBoxScoreLiveScraper(nba.WithBoxScoreLiveTimeout(e.Timeout))
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -195,7 +184,7 @@ func (e *NBAExtractor) scrapeLiveBoxScore(ctx context.Context) error {
 }
 
 func (e *NBAExtractor) scrapeAdvancedBoxScore(ctx context.Context, period nba.Period) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
@@ -203,7 +192,6 @@ func (e *NBAExtractor) scrapeAdvancedBoxScore(ctx context.Context, period nba.Pe
 		nba.WithBoxScoreAdvancedPeriod(period),
 		nba.WithBoxScoreAdvancedTimeout(e.Timeout),
 	)
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -219,7 +207,7 @@ func (e *NBAExtractor) scrapeAdvancedBoxScore(ctx context.Context, period nba.Pe
 }
 
 func (e *NBAExtractor) scrapeTraditionalBoxScore(ctx context.Context, period nba.Period) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
@@ -227,7 +215,6 @@ func (e *NBAExtractor) scrapeTraditionalBoxScore(ctx context.Context, period nba
 		nba.WithBoxScoreTraditionalPeriod(period),
 		nba.WithBoxScoreTraditionalTimeout(e.Timeout),
 	)
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -243,7 +230,7 @@ func (e *NBAExtractor) scrapeTraditionalBoxScore(ctx context.Context, period nba
 }
 
 func (e *NBAExtractor) scrapeScoringBoxScore(ctx context.Context, period nba.Period) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
@@ -251,7 +238,6 @@ func (e *NBAExtractor) scrapeScoringBoxScore(ctx context.Context, period nba.Per
 		nba.WithBoxScoreScoringPeriod(period),
 		nba.WithBoxScoreScoringTimeout(e.Timeout),
 	)
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -267,7 +253,7 @@ func (e *NBAExtractor) scrapeScoringBoxScore(ctx context.Context, period nba.Per
 }
 
 func (e *NBAExtractor) scrapeUsageBoxScore(ctx context.Context, period nba.Period) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
@@ -275,7 +261,6 @@ func (e *NBAExtractor) scrapeUsageBoxScore(ctx context.Context, period nba.Perio
 		nba.WithBoxScoreUsagePeriod(period),
 		nba.WithBoxScoreUsageTimeout(e.Timeout),
 	)
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -291,7 +276,7 @@ func (e *NBAExtractor) scrapeUsageBoxScore(ctx context.Context, period nba.Perio
 }
 
 func (e *NBAExtractor) scrapeMiscBoxScore(ctx context.Context, period nba.Period) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
@@ -299,7 +284,6 @@ func (e *NBAExtractor) scrapeMiscBoxScore(ctx context.Context, period nba.Period
 		nba.WithBoxScoreMiscPeriod(period),
 		nba.WithBoxScoreMiscTimeout(e.Timeout),
 	)
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -315,7 +299,7 @@ func (e *NBAExtractor) scrapeMiscBoxScore(ctx context.Context, period nba.Period
 }
 
 func (e *NBAExtractor) scrapeFourFactorsBoxScore(ctx context.Context, period nba.Period) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
@@ -323,7 +307,6 @@ func (e *NBAExtractor) scrapeFourFactorsBoxScore(ctx context.Context, period nba
 		nba.WithBoxScoreFourFactorsPeriod(period),
 		nba.WithBoxScoreFourFactorsTimeout(e.Timeout),
 	)
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -339,12 +322,11 @@ func (e *NBAExtractor) scrapeFourFactorsBoxScore(ctx context.Context, period nba
 }
 
 func (e *NBAExtractor) scrapeHustleBoxScore(ctx context.Context) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
 	scraper := nba.NewBoxScoreHustleScraper(nba.WithBoxScoreHustleTimeout(e.Timeout))
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -360,12 +342,11 @@ func (e *NBAExtractor) scrapeHustleBoxScore(ctx context.Context) error {
 }
 
 func (e *NBAExtractor) scrapeMatchupsBoxScore(ctx context.Context) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
 	scraper := nba.NewBoxScoreMatchupsScraper(nba.WithBoxScoreMatchupsTimeout(e.Timeout))
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -381,12 +362,11 @@ func (e *NBAExtractor) scrapeMatchupsBoxScore(ctx context.Context) error {
 }
 
 func (e *NBAExtractor) scrapeDefenseBoxScore(ctx context.Context) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
 	scraper := nba.NewBoxScoreDefenseScraper(nba.WithBoxScoreDefenseTimeout(e.Timeout))
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -402,12 +382,11 @@ func (e *NBAExtractor) scrapeDefenseBoxScore(ctx context.Context) error {
 }
 
 func (e *NBAExtractor) scrapeTrackingBoxScore(ctx context.Context) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
 	scraper := nba.NewBoxScoreTrackingScraper(nba.WithBoxScoreTrackingTimeout(e.Timeout))
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -423,12 +402,11 @@ func (e *NBAExtractor) scrapeTrackingBoxScore(ctx context.Context) error {
 }
 
 func (e *NBAExtractor) scrapePlayByPlay(ctx context.Context) error {
-	matchups, err := e.retrieveMatchup(true)
+	matchups, err := e.retrieveMatchup()
 	if err != nil {
 		return err
 	}
 	scraper := nba.NewPlayByPlayScraper(nba.WithPlayByPlayTimeout(e.Timeout))
-	scraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(

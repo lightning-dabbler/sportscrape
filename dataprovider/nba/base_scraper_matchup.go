@@ -2,7 +2,6 @@ package nba
 
 import (
 	"fmt"
-	"log"
 	"net/url"
 
 	"github.com/lightning-dabbler/sportscrape/util"
@@ -23,12 +22,14 @@ type BaseMatchupScraper struct {
 
 func (bms *BaseMatchupScraper) Init() {
 	if bms.Date == "" {
-		log.Fatalln("Date is a required argument")
+		bms.initErr = fmt.Errorf("NBA date is required")
+		return
 	}
 	// Validate Date in the form YYYY-MM-DD
 	_, err := util.DateStrToTime(bms.Date)
 	if err != nil {
-		log.Fatalln(err)
+		bms.initErr = fmt.Errorf("invalid NBA date %q: %w", bms.Date, err)
+		return
 	}
 	bms.Scraper.Init()
 }
