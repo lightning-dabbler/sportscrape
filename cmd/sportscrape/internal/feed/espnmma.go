@@ -30,7 +30,6 @@ type ESPNMMAExtractor struct {
 	Format            string
 	S3Config          exporters.S3Config
 	ParquetOptions    []exporters.ParquetConfigOption
-	matchupScraper    *mma.ESPNMMAMatchupScraper
 }
 
 func (e *ESPNMMAExtractor) ValidateFeed() error {
@@ -60,32 +59,24 @@ func (e *ESPNMMAExtractor) Scrape(ctx context.Context) error {
 	}
 }
 
-func (e *ESPNMMAExtractor) retrieveMatchup(league string, keepAlive bool) ([]model.Matchup, error) {
+func (e *ESPNMMAExtractor) retrieveMatchup(league string) ([]model.Matchup, error) {
 	matchupscraper := &mma.ESPNMMAMatchupScraper{}
 	matchupscraper.Timeout = e.Timeout
 	matchupscraper.League = league
 	matchupscraper.Year = e.Year
-	matchupscraper.NetworkHeaders = mma.NetworkHeaders
 	matchupscraper.FetchAttempts = e.FetchAttempts
 	matchupscraper.FetchRetryBackoff = e.FetchRetryBackoff
 
 	matchuprunner := runner.NewMatchupRunner(
 		runner.MatchupRunnerConfig[model.Matchup]{
-			Scraper:   matchupscraper,
-			KeepAlive: keepAlive,
+			Scraper: matchupscraper,
 		},
 	)
-	m, err := matchuprunner.Run()
-	if err != nil {
-		matchupscraper.Close()
-		return m, err
-	}
-	e.matchupScraper = matchupscraper
-	return m, err
+	return matchuprunner.Run()
 }
 
 func (e *ESPNMMAExtractor) scrapeMatchup(ctx context.Context, league string) error {
-	m, err := e.retrieveMatchup(league, false)
+	m, err := e.retrieveMatchup(league)
 	if err != nil {
 		return err
 	}
@@ -93,14 +84,13 @@ func (e *ESPNMMAExtractor) scrapeMatchup(ctx context.Context, league string) err
 }
 
 func (e *ESPNMMAExtractor) scrapeFightDetails(ctx context.Context, league string) error {
-	m, err := e.retrieveMatchup(league, true)
+	m, err := e.retrieveMatchup(league)
 	if err != nil {
 		return err
 	}
 	fightdetailsscraper := &mma.ESPNMMAFightDetailsScraper{}
 	fightdetailsscraper.Timeout = e.Timeout
 	fightdetailsscraper.League = league
-	fightdetailsscraper.DocumentRetriever = e.matchupScraper.DocumentRetriever
 	fightdetailsscraper.FetchAttempts = e.FetchAttempts
 	fightdetailsscraper.FetchRetryBackoff = e.FetchRetryBackoff
 	eventrunner := runner.NewEventDataRunner(

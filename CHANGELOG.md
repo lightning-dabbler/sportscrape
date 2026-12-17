@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- ESPN UFC schedule discovery now reads the nested schedule object, restoring events that were silently omitted. Both UFC feeds use the pageContent JSON endpoint without Chromium.
+- **Breaking for ESPN MMA library users** — set Timeout, Debug and NetworkHeaders directly on the scrapers. `NetworkHeaders` now uses `http.Header`. Customize a copy of `mma.NetworkHeaders.Clone()` with `Set` or `Add`. Remove BaseDocumentScraper, DocumentRetriever, FetchDoc and browser-related KeepAlive usage. Each runner manages its own scraper.
+
 ### Changed
 - **Breaking for NBA and WNBA library users** — `NetworkHeaders` now uses `http.Header` instead of `network.Headers`. Clone the provider defaults with `NetworkHeaders.Clone()` and use `Set` or `Add` for overrides.
 - WNBA box scores, matchup periods and play-by-play now use HTTP. NBA and WNBA share a private Next.js client with independent deployment state. Schedule date ranges and output schemas are unchanged.
