@@ -112,11 +112,6 @@ func (e *WNBAExtractor) period() wnba.Period {
 	}
 }
 
-// retrieveMatchup fetches matchups via the JSON schedule API. Unlike NBA's
-// retrieveMatchup, there is no browser session to keep alive or share with
-// the (chromedp-based) box score scrapers - the matchup scraper is plain
-// HTTP JSON, so each box score scrape independently launches and tears down
-// its own chromedp session via its normal Init()/Close() lifecycle.
 func (e *WNBAExtractor) retrieveMatchup() ([]model.Matchup, error) {
 	scraper := wnba.NewMatchupScraper(
 		wnba.WithMatchupDate(e.Date),
@@ -146,7 +141,6 @@ func (e *WNBAExtractor) scrapeMatchupPeriods(ctx context.Context) error {
 		return err
 	}
 	scraper := wnba.NewMatchupPeriodsScraper(wnba.WithMatchupPeriodsTimeout(e.Timeout))
-	scraper.NetworkHeaders = wnba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -170,7 +164,6 @@ func (e *WNBAExtractor) scrapeAdvancedBoxScore(ctx context.Context, period wnba.
 		wnba.WithBoxScoreAdvancedPeriod(period),
 		wnba.WithBoxScoreAdvancedTimeout(e.Timeout),
 	)
-	scraper.NetworkHeaders = wnba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -194,7 +187,6 @@ func (e *WNBAExtractor) scrapeTraditionalBoxScore(ctx context.Context, period wn
 		wnba.WithBoxScoreTraditionalPeriod(period),
 		wnba.WithBoxScoreTraditionalTimeout(e.Timeout),
 	)
-	scraper.NetworkHeaders = wnba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -218,7 +210,6 @@ func (e *WNBAExtractor) scrapeScoringBoxScore(ctx context.Context, period wnba.P
 		wnba.WithBoxScoreScoringPeriod(period),
 		wnba.WithBoxScoreScoringTimeout(e.Timeout),
 	)
-	scraper.NetworkHeaders = wnba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -242,7 +233,6 @@ func (e *WNBAExtractor) scrapeUsageBoxScore(ctx context.Context, period wnba.Per
 		wnba.WithBoxScoreUsagePeriod(period),
 		wnba.WithBoxScoreUsageTimeout(e.Timeout),
 	)
-	scraper.NetworkHeaders = wnba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -266,7 +256,6 @@ func (e *WNBAExtractor) scrapeMiscBoxScore(ctx context.Context, period wnba.Peri
 		wnba.WithBoxScoreMiscPeriod(period),
 		wnba.WithBoxScoreMiscTimeout(e.Timeout),
 	)
-	scraper.NetworkHeaders = wnba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -290,7 +279,6 @@ func (e *WNBAExtractor) scrapeFourFactorsBoxScore(ctx context.Context, period wn
 		wnba.WithBoxScoreFourFactorsPeriod(period),
 		wnba.WithBoxScoreFourFactorsTimeout(e.Timeout),
 	)
-	scraper.NetworkHeaders = wnba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(
@@ -311,7 +299,6 @@ func (e *WNBAExtractor) scrapePlayByPlay(ctx context.Context) error {
 		return err
 	}
 	scraper := wnba.NewPlayByPlayScraper(wnba.WithPlayByPlayTimeout(e.Timeout))
-	scraper.NetworkHeaders = wnba.NetworkHeaders
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	records, err := runner.NewEventDataRunner(

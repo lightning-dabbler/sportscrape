@@ -1,7 +1,6 @@
 package wnba
 
 import (
-	"encoding/json"
 	"log"
 	"time"
 
@@ -68,14 +67,9 @@ func (pbp *PlayByPlayScraper) Scrape(matchup model.Matchup) sportscrape.EventDat
 	pullTimestamp := time.Now().UTC()
 	pullTimestampParquet := types.TimeToTIMESTAMP_MILLIS(pullTimestamp, true)
 	context.PullTimestamp = pullTimestamp
-	doc, err := pbp.fetchDocWithRetry(url, nil)
-	if err != nil {
-		return sportscrape.EventDataOutput[model.PlayByPlay]{Error: err, Context: context}
-	}
 	var jsonPayload jsonresponse.PlayByPlayJSON
 	var data []model.PlayByPlay
-	jsonstr := doc.Find(Selector).Text()
-	err = json.Unmarshal([]byte(jsonstr), &jsonPayload)
+	err = pbp.fetchFeed(url, "playByPlay", "", &jsonPayload.Props.PageProps.PlayByPlay)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.PlayByPlay]{Error: err, Context: context}
 	}

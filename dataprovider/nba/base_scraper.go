@@ -5,25 +5,25 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/chromedp/cdproto/network"
 	"github.com/lightning-dabbler/sportscrape"
 	"github.com/lightning-dabbler/sportscrape/util/request"
 )
 
-var NetworkHeaders = network.Headers{
-	"accept":                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-	"accept-language":           "en-US,en;q=0.8",
-	"user-agent":                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
-	"sec-ch-ua-mobile":          "?0",
-	"sec-gpc":                   "1",
-	"upgrade-insecure-requests": "1",
+// NetworkHeaders provides default request headers. Clone it before customizing a scraper.
+var NetworkHeaders = http.Header{
+	"Accept":                    {"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"},
+	"Accept-Language":           {"en-US,en;q=0.8"},
+	"User-Agent":                {"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"},
+	"Sec-Ch-Ua-Mobile":          {"?0"},
+	"Sec-Gpc":                   {"1"},
+	"Upgrade-Insecure-Requests": {"1"},
 }
 
 type Scraper struct {
 	// Timeout covers all HTTP requests in one attempt, including deployment discovery.
 	Timeout        time.Duration
 	Debug          bool
-	NetworkHeaders network.Headers
+	NetworkHeaders http.Header
 	// FetchAttempts is the maximum number of attempts, including the first.
 	// <= 0 falls back to DefaultFetchAttempts.
 	FetchAttempts int

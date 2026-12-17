@@ -1,0 +1,126 @@
+// Package nextjs retrieves server-rendered Next.js page data over HTTP.
+package nextjs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/tidwall/gjson"
+)
+
+// Client retrieves one pageProps object per call. Configure before concurrent use.
+type Client struct {
+	HTTP              *http.Client
+	Site              *Site
+	NetworkHeaders    http.Header
+	Debug             bool
+	FetchAttempts     int
+	FetchRetryBackoff time.Duration
+	// Retryable identifies a provider validation failure that warrants another request.
+	Retryable error
+}
+
+type pageError struct {
+	url        string
+	status     int
+	retryAfter time.Duration
+}
+
+func (e *pageError) Error() string {
+	return fmt.Sprintf("GET %s: %d %s", e.url, e.status, http.StatusText(e.status))
+}
+
+// retryDelay distinguishes transient failures from configuration and schema errors.
+func retryDelay(err error, backoff time.Duration) (time.Duration, bool) {
+	var response *pageError
+	if errors.As(err, &response) {
+		if response.status == http.StatusTooManyRequests {
+			if response.retryAfter > 0 {
+				return response.retryAfter, true
+			}
+			return backoff, true
+		}
+		return backoff, response.status >= 500 && response.status < 600
+	}
+	var networkErr net.Error
+	return backoff, errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkErr) && networkErr.Timeout()) || isConnectionError(err)
+}
+
+func isConnectionError(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op)
+}
+
+func parseRetryAfter(value string) time.Duration {
+	if seconds, err := strconv.ParseUint(value, 10, 32); err == nil {
+		return time.Duration(seconds) * time.Second
+	}
+	if until, err := http.ParseTime(value); err == nil {
+		return max(0, time.Until(until))
+	}
+	return 0
+}
+
+// Fetch decodes the selected object into dest after optional provider validation.
+func (s *Client) Fetch(page, key string, dest any, validate func(gjson.Result) error) error {
+	attempts := s.FetchAttempts
+	if attempts <= 0 {
+		attempts = 3
+	}
+	for attempt := 1; ; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), s.HTTP.Timeout)
+		data, err := s.fetchPageData(ctx, page, key, validate)
+		cancel()
+		if err == nil {
+			if err := json.Unmarshal(data, dest); err != nil {
+				return fmt.Errorf("decode Next.js %s from %s: %w", key, page, err)
+			}
+			return nil
+		}
+		delay, retry := retryDelay(err, s.FetchRetryBackoff)
+		if attempt >= attempts || (!retry && !errors.Is(err, s.Retryable)) {
+			return fmt.Errorf("fetch Next.js %s from %s: %w", key, page, err)
+		}
+		log.Printf("Attempt %d/%d fetching %s failed (%v); retrying in %s", attempt, attempts, page, err, delay)
+		time.Sleep(delay)
+	}
+}
+
+func (s *Client) getPage(ctx context.Context, address string, data bool) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	for key, values := range s.NetworkHeaders {
+		for _, value := range values {
+			req.Header.Add(key, value)
+		}
+	}
+	if data {
+		req.Header.Set("Accept", "application/json")
+	}
+	if s.Debug {
+		log.Printf("GET %s", address)
+	}
+	resp, err := s.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, &pageError{url: address, status: resp.StatusCode, retryAfter: parseRetryAfter(resp.Header.Get("Retry-After"))}
+	}
+	if data {
+		return io.ReadAll(resp.Body)
+	}
+	return nextScript(resp.Body)
+}

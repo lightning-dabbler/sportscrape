@@ -43,7 +43,6 @@ func TestBoxScoreMiscScraper(t *testing.T) {
 		WithBoxScoreMiscPeriod(H1),
 	)
 	boxscorescraper.FetchRetryBackoff = 5 * time.Second
-	boxscorescraper.NetworkHeaders = NetworkHeaders
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreMisc]{
 			Scraper:     boxscorescraper,
