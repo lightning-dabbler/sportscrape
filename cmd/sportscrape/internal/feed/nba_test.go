@@ -3,7 +3,9 @@
 package feed
 
 import (
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestNBAExtractorValidateFeed(t *testing.T) {
@@ -60,6 +62,17 @@ func TestNBAExtractorValidateFeed(t *testing.T) {
 			err := e.ValidateFeed()
 			if (err != nil) != tt.wantErr {
 				t.Errorf("ValidateFeed() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestNBAExtractorReturnsMatchupConfigurationErrors(t *testing.T) {
+	for _, feed := range []string{"matchup", "matchup-periods", "advanced-box-score"} {
+		t.Run(feed, func(t *testing.T) {
+			e := NBAExtractor{Feed: feed, Date: "invalid", Timeout: time.Second, Format: "jsonl"}
+			if err := e.Scrape(t.Context()); err == nil || !strings.Contains(err.Error(), "invalid NBA date") {
+				t.Fatalf("expected an NBA date error, got %v", err)
 			}
 		})
 	}

@@ -22,17 +22,20 @@ type ESPNMMAEvent struct {
 	}
 }
 
+// ScheduleContent appears under schedule in ESPN's pageContent JSON.
+type ScheduleContent struct {
+	League struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"league"`
+	Events map[string][]ESPNMMAEvent `json:"events"`
+}
+
 type ESPNMMASchedule struct {
 	PullTime time.Time       `json:"-"`
 	Raw      json.RawMessage `json:"-"`
 	Page     struct {
-		Content struct {
-			League struct {
-				ID   string `json:"id"`
-				Name string `json:"name"`
-			} `json:"league"`
-			Events map[string][]ESPNMMAEvent `json:"events"`
-		} `json:"content"`
+		Content ScheduleContent `json:"content"`
 	} `json:"page"`
 }
 

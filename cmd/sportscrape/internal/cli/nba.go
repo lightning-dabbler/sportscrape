@@ -22,6 +22,7 @@ func CreateNBACmd() *cobra.Command {
 	cmd.Flags().String("feed", "", fmt.Sprintf("The data feed to extract. Options: %s", feed.NBAOptions))
 	shared.EmbedDateFlag(cmd)
 	shared.EmbedTimeoutFlag(cmd)
+	cmd.Flags().Lookup("timeout").Usage = "HTTP timeout per fetch attempt in seconds, including deployment discovery."
 	shared.EmbedFetchRetryFlags(cmd)
 	shared.EmbedDestinationFlag(cmd)
 	shared.EmbedFileFormatFlag(cmd)

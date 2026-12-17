@@ -2,24 +2,24 @@ package mma
 
 import (
 	"fmt"
-	"log"
+	"net/http"
 	"time"
 
 	"github.com/lightning-dabbler/sportscrape"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/espn/mma/jsonresponse"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/espn/mma/model"
-	"github.com/lightning-dabbler/sportscrape/scraper"
 )
 
 // https://www.espn.com/mma/fightcenter/_/id/600040033/league/ufc
 const ESPNMMAEventURL = "https://www.espn.com/mma/fightcenter/_/id/%s/league/%s"
 
 type ESPNMMAFightDetailsScraper struct {
-	scraper.BaseDocumentScraper
-	League string //ufc or PFL
-	// FetchAttempts is the number of times to retry fetching the fight card
-	// page if ESPN serves a bot-check interstitial instead of real content.
-	// <= 0 falls back to DefaultFetchAttempts.
+	pageClient
+	Timeout        time.Duration
+	NetworkHeaders http.Header
+	Debug          bool
+	League         string //ufc or PFL
+	// FetchAttempts includes the first request. Non-positive values use DefaultFetchAttempts.
 	FetchAttempts int
 	// FetchRetryBackoff is the delay between retry attempts.
 	// <= 0 retries without a delay.
@@ -27,50 +27,39 @@ type ESPNMMAFightDetailsScraper struct {
 }
 
 func (e *ESPNMMAFightDetailsScraper) Init() {
-	if e.League != "pfl" && e.League != "ufc" {
-		log.Fatalln("League must be either pfl or ufc")
-	}
-	e.BaseDocumentScraper.Init()
+	e.pageClient.init(e.Timeout, e.NetworkHeaders, e.Debug)
 }
 
 func (e *ESPNMMAFightDetailsScraper) Scrape(matchup model.Matchup) sportscrape.EventDataOutput[model.FightDetails] {
 	url := fmt.Sprintf(ESPNMMAEventURL, matchup.EventID, e.League)
 
-	payload, err := fetchESPNFittPayload(e.FetchDoc, url, "html", e.FetchAttempts, e.FetchRetryBackoff)
-	if err != nil {
-		return sportscrape.EventDataOutput[model.FightDetails]{
-			Error: err,
-		}
+	out := sportscrape.EventDataOutput[model.FightDetails]{Context: sportscrape.EventDataContext{
+		EventTime: matchup.EventTime,
+		EventID:   matchup.EventID,
+		URL:       url,
+		AwayID:    "NA/Multiple",
+		AwayTeam:  "NA/Multiple",
+		HomeID:    "NA/Multiple",
+		HomeTeam:  "NA/Multiple",
+	}}
+	if matchup.EventID == "" || (e.League != "ufc" && e.League != "pfl") || e.Timeout <= 0 {
+		out.Error = fmt.Errorf("ESPN fight details require an event ID, a valid league and a positive timeout")
+		return out
 	}
-
-	jsonRetriever := scraper.BaseJsonScraper[jsonresponse.ESPNEventData]{}
-	data, err := jsonRetriever.HydrateModel(payload)
+	body, err := e.fetch(url, e.FetchAttempts, e.FetchRetryBackoff)
 	if err != nil {
-		return sportscrape.EventDataOutput[model.FightDetails]{
-			Error: fmt.Errorf("could not unmarshall event data: %w", err),
-		}
+		out.Error = err
+		return out
 	}
-
+	var data jsonresponse.ESPNEventData
+	if err := decodeCard(body, &data); err != nil {
+		out.Error = err
+		return out
+	}
 	data.PullTime = time.Now()
-
-	fights := data.GetFightDetails(matchup)
-
-	out := make([]model.FightDetails, 0, len(fights))
-	out = append(out, fights...)
-	return sportscrape.EventDataOutput[model.FightDetails]{
-		Error:  nil,
-		Output: out,
-		Context: sportscrape.EventDataContext{
-			PullTimestamp: data.PullTime,
-			EventTime:     matchup.EventTime,
-			EventID:       matchup.EventID,
-			URL:           url,
-			AwayID:        "NA/Multiple",
-			AwayTeam:      "NA/Multiple",
-			HomeID:        "NA/Multiple",
-			HomeTeam:      "NA/Multiple",
-		},
-	}
+	out.Context.PullTimestamp = data.PullTime
+	out.Output = data.GetFightDetails(matchup)
+	return out
 }
 
 func (e *ESPNMMAFightDetailsScraper) Feed() sportscrape.Feed {

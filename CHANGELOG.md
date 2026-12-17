@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-17
+### Fixed
+- ESPN UFC schedule discovery now reads the nested schedule object, restoring events that were silently omitted. Both UFC feeds use the pageContent JSON endpoint without Chromium.
+- **Breaking for ESPN MMA library users** — set Timeout, Debug and NetworkHeaders directly on the scrapers. `NetworkHeaders` now uses `http.Header`. Customize a copy of `mma.NetworkHeaders.Clone()` with `Set` or `Add`. Remove BaseDocumentScraper, DocumentRetriever, FetchDoc and browser-related KeepAlive usage. Each runner manages its own scraper.
+
+### Changed
+- **Breaking for NBA and WNBA library users** — `NetworkHeaders` now uses `http.Header` instead of `network.Headers`. Clone the provider defaults with `NetworkHeaders.Clone()` and use `Set` or `Add` for overrides.
+- WNBA box scores, matchup periods and play-by-play now use HTTP. NBA and WNBA share a private Next.js client with independent deployment state. Schedule date ranges and output schemas are unchanged.
+- **Breaking for WNBA library users** — event scrapers no longer embed BaseDocumentScraper or expose DocumentRetriever, FetchDoc or wnba.Selector. Remove browser setup and use the existing timeout options. Configuration errors surface in scraper outputs.
+- The NBA.com provider now retrieves Next.js data directly over HTTP without a browser. Each attempt shares one timeout across JSON retrieval and deployment discovery. Configuration errors surface through scraper outputs.
+- **Breaking for NBA library users** — `nba.Scraper` no longer embeds `BaseDocumentScraper`. Remove `DocumentRetriever` assignments, browser setup and `KeepAlive` used to share a browser. Let each runner manage its scraper. The promoted `FetchDoc` method and `nba.Selector` are gone. Feed names, CLI commands and output schemas are unchanged.
+
 ## [1.10.1] - 2026-10-07
 ### Changed
 - nfl injuries skips entries without a GSIS ID (`player_id`): they come from a duplicate person record that repeats the player's entry for the week, e.g. Brock Wright (DET) in 2021 REG week 18 and 2022 REG week 9 (#170)

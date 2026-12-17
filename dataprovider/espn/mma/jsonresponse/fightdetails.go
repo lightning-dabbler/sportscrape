@@ -284,8 +284,10 @@ func strToInt32(s, field string) int32 {
 }
 
 func minutesStringToSeconds(str, field string) *int32 {
-	splitResult := strings.Split(str, ":")
-	minutes, seconds := splitResult[0], splitResult[1]
+	minutes, seconds, ok := strings.Cut(str, ":")
+	if !ok {
+		return nil
+	}
 	m, err := strconv.Atoi(minutes)
 	if err != nil {
 		log.Printf("Error converting %s for field %s to int: %s\n", str, field, err)

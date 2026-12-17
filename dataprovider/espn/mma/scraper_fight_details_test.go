@@ -9,7 +9,6 @@ import (
 
 	"github.com/lightning-dabbler/sportscrape/dataprovider/espn/mma/model"
 	"github.com/lightning-dabbler/sportscrape/runner"
-	"github.com/lightning-dabbler/sportscrape/scraper"
 	"github.com/stretchr/testify/assert"
 	"github.com/xitongsys/parquet-go/types"
 )
@@ -23,17 +22,12 @@ func TestESPNMMAFightDetailsScraper(T *testing.T) {
 		T.Skip("Skipping integration test")
 	}
 	if os.Getenv("GITHUB_ACTIONS") == "true" {
-		T.Skip("Skipping: ESPN's bot-check consistently blocks GitHub Actions runner IPs (see CHANGELOG)")
+		T.Skip("ESPN returns HTTP 202 for live requests from GitHub Actions runners")
 	}
 
 	fightdetailsscraper := ESPNMMAFightDetailsScraper{
-		League: "ufc",
-		BaseDocumentScraper: scraper.BaseDocumentScraper{
-			Timeout:        3 * time.Minute,
-			NetworkHeaders: NetworkHeaders,
-		},
-		// Give this test more retry budget than the package default in case
-		// of an occasional bot-check interstitial on non-CI networks.
+		League:            "ufc",
+		Timeout:           3 * time.Minute,
 		FetchAttempts:     6,
 		FetchRetryBackoff: 10 * time.Second,
 	}

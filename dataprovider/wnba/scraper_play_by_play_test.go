@@ -39,7 +39,6 @@ func TestPlayByPlayScraper(t *testing.T) {
 
 	pbpscraper := NewPlayByPlayScraper(WithPlayByPlayTimeout(3 * time.Minute))
 	pbpscraper.FetchRetryBackoff = 5 * time.Second
-	pbpscraper.NetworkHeaders = NetworkHeaders
 	pbprunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.PlayByPlay]{
 			Scraper:     pbpscraper,

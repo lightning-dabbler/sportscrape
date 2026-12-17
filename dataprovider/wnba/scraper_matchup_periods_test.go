@@ -43,7 +43,6 @@ func TestMatchupPeriodsScraper(t *testing.T) {
 		WithMatchupPeriodsTimeout(3 * time.Minute),
 	)
 	periodsscraper.FetchRetryBackoff = 5 * time.Second
-	periodsscraper.NetworkHeaders = NetworkHeaders
 	periodsrunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.MatchupPeriods]{
 			Scraper:     periodsscraper,

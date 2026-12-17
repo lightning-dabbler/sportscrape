@@ -81,7 +81,6 @@ func ExampleMatchupPeriodsScraper() {
 	periodsscraper := wnba.NewMatchupPeriodsScraper(
 		wnba.WithMatchupPeriodsTimeout(2 * time.Minute),
 	)
-	periodsscraper.NetworkHeaders = wnba.NetworkHeaders
 	periodsrunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.MatchupPeriods]{
 			Scraper:     periodsscraper,
@@ -122,7 +121,6 @@ func ExamplePlayByPlayScraper() {
 	playbyplayscraper := wnba.NewPlayByPlayScraper(
 		wnba.WithPlayByPlayTimeout(2 * time.Minute),
 	)
-	playbyplayscraper.NetworkHeaders = wnba.NetworkHeaders
 	playbyplayrunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.PlayByPlay]{
 			Scraper:     playbyplayscraper,
@@ -164,7 +162,6 @@ func ExampleBoxScoreTraditionalScraper_full() {
 		wnba.WithBoxScoreTraditionalTimeout(2*time.Minute),
 		wnba.WithBoxScoreTraditionalPeriod(wnba.Full),
 	)
-	boxscorescraper.NetworkHeaders = wnba.NetworkHeaders
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreTraditional]{
 			Scraper:     boxscorescraper,
@@ -206,7 +203,6 @@ func ExampleBoxScoreAdvancedScraper_full() {
 		wnba.WithBoxScoreAdvancedTimeout(2*time.Minute),
 		wnba.WithBoxScoreAdvancedPeriod(wnba.Full),
 	)
-	boxscorescraper.NetworkHeaders = wnba.NetworkHeaders
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreAdvanced]{
 			Scraper:     boxscorescraper,
@@ -248,7 +244,6 @@ func ExampleBoxScoreMiscScraper_full() {
 		wnba.WithBoxScoreMiscTimeout(2*time.Minute),
 		wnba.WithBoxScoreMiscPeriod(wnba.Full),
 	)
-	boxscorescraper.NetworkHeaders = wnba.NetworkHeaders
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreMisc]{
 			Scraper:     boxscorescraper,
@@ -290,7 +285,6 @@ func ExampleBoxScoreScoringScraper_h1() {
 		wnba.WithBoxScoreScoringTimeout(2*time.Minute),
 		wnba.WithBoxScoreScoringPeriod(wnba.H1),
 	)
-	boxscorescraper.NetworkHeaders = wnba.NetworkHeaders
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreScoring]{
 			Scraper:     boxscorescraper,
@@ -332,7 +326,6 @@ func ExampleBoxScoreUsageScraper_full() {
 		wnba.WithBoxScoreUsageTimeout(2*time.Minute),
 		wnba.WithBoxScoreUsagePeriod(wnba.Full),
 	)
-	boxscorescraper.NetworkHeaders = wnba.NetworkHeaders
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreUsage]{
 			Scraper:     boxscorescraper,
@@ -374,7 +367,6 @@ func ExampleBoxScoreFourFactorsScraper_full() {
 		wnba.WithBoxScoreFourFactorsTimeout(2*time.Minute),
 		wnba.WithBoxScoreFourFactorsPeriod(wnba.Full),
 	)
-	boxscorescraper.NetworkHeaders = wnba.NetworkHeaders
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreFourFactors]{
 			Scraper:     boxscorescraper,
