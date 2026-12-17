@@ -66,17 +66,14 @@ func main() {
 		nba.WithMatchupDate("2025-06-05"),
 		nba.WithMatchupTimeout(2*time.Minute),
 	)
-	matchupScraper.NetworkHeaders = nba.NetworkHeaders
 	matchuprunner := runner.NewMatchupRunner(
 		runner.MatchupRunnerConfig[model.Matchup]{
-			Scraper:   matchupScraper,
-			KeepAlive: true,
+			Scraper: matchupScraper,
 		},
 	)
 
 	matchups, err := matchuprunner.Run()
 	if err != nil {
-		matchupScraper.Close()
 		panic(err)
 	}
 
@@ -84,7 +81,6 @@ func main() {
 		nba.WithBoxScoreTraditionalTimeout(2*time.Minute),
 		nba.WithBoxScoreTraditionalPeriod(nba.Full),
 	)
-	boxscorescraper.DocumentRetriever = matchupScraper.DocumentRetriever
 
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreTraditional]{

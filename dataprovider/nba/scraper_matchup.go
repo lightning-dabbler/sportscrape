@@ -1,7 +1,6 @@
 package nba
 
 import (
-	"encoding/json"
 	"time"
 
 	"github.com/lightning-dabbler/sportscrape"
@@ -67,13 +66,7 @@ func (ms *MatchupScraper) Scrape() sportscrape.MatchupOutput[model.Matchup] {
 		return output
 	}
 	pullts := time.Now().UTC()
-	doc, err := ms.fetchDocWithRetry(url, nil)
-	if err != nil {
-		output.Error = err
-		return output
-	}
-	jsonstr := doc.Find(Selector).Text()
-	err = json.Unmarshal([]byte(jsonstr), &jsonPayload)
+	err = ms.fetchFeed(url, "gameCardFeed", "", &jsonPayload.Props.PageProps.GameCardFeed)
 	if err != nil {
 		output.Error = err
 		return output

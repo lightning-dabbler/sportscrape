@@ -22,16 +22,13 @@ func TestBoxScoreAdvancedScraper(t *testing.T) {
 		WithMatchupTimeout(3*time.Minute),
 	)
 	matchupScraper.FetchRetryBackoff = 5 * time.Second
-	matchupScraper.NetworkHeaders = NetworkHeaders
 	matchuprunner := runner.NewMatchupRunner(
 		runner.MatchupRunnerConfig[model.Matchup]{
-			Scraper:   matchupScraper,
-			KeepAlive: true,
+			Scraper: matchupScraper,
 		},
 	)
 	matchups, err := matchuprunner.Run()
 	if err != nil {
-		matchupScraper.Close()
 		t.Fatal(err)
 	}
 	boxscorescraper := NewBoxScoreAdvancedScraper(
@@ -39,7 +36,6 @@ func TestBoxScoreAdvancedScraper(t *testing.T) {
 		WithBoxScoreAdvancedPeriod(Full),
 	)
 	boxscorescraper.FetchRetryBackoff = 5 * time.Second
-	boxscorescraper.DocumentRetriever = matchupScraper.DocumentRetriever
 	boxscorerunner := runner.NewEventDataRunner(
 		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreAdvanced]{
 			Scraper:     boxscorescraper,

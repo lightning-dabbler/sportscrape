@@ -1,7 +1,6 @@
 package nba
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"time"
@@ -69,14 +68,9 @@ func (bs *BoxScoreLiveScraper) Scrape(matchup model.Matchup) sportscrape.EventDa
 	pullTimestamp := time.Now().UTC()
 	pullTimestampParquet := types.TimeToTIMESTAMP_MILLIS(pullTimestamp, true)
 	context.PullTimestamp = pullTimestamp
-	jsonstr, err := bs.fetchBoxScorePayload(url, "statistics")
-	if err != nil {
-		return sportscrape.EventDataOutput[model.BoxScoreLive]{Error: err, Context: context}
-	}
 	var jsonPayload jsonresponse.BoxScoreLiveJSON
 	var data []model.BoxScoreLive
-
-	err = json.Unmarshal([]byte(jsonstr), &jsonPayload)
+	err = bs.fetchFeed(url, "game", "statistics", &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.BoxScoreLive]{Error: err, Context: context}
 	}

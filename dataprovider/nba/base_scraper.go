@@ -1,17 +1,13 @@
 package nba
 
 import (
-	"log"
+	"errors"
+	"net/http"
 	"time"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/chromedp/cdproto/network"
 	"github.com/lightning-dabbler/sportscrape"
-	"github.com/lightning-dabbler/sportscrape/scraper"
-)
-
-const (
-	Selector = "script#__NEXT_DATA__"
+	"github.com/lightning-dabbler/sportscrape/util/request"
 )
 
 var NetworkHeaders = network.Headers{
@@ -24,60 +20,43 @@ var NetworkHeaders = network.Headers{
 }
 
 type Scraper struct {
-	scraper.BaseDocumentScraper
-	// FetchAttempts is the number of times to retry fetching a page when the
-	// fetch fails or the page's payload is rejected (see fetchDocWithRetry).
+	// Timeout covers all HTTP requests in one attempt, including deployment discovery.
+	Timeout        time.Duration
+	Debug          bool
+	NetworkHeaders network.Headers
+	// FetchAttempts is the maximum number of attempts, including the first.
 	// <= 0 falls back to DefaultFetchAttempts.
 	FetchAttempts int
 	// FetchRetryBackoff is the delay between retry attempts.
 	// <= 0 retries without a delay.
 	FetchRetryBackoff time.Duration
+	client            *http.Client
+	initErr           error
 }
 
 func (s *Scraper) Provider() sportscrape.Provider {
 	return sportscrape.NBA
 }
 
-// Page loads intermittently hang until the timeout, and box score pages are
-// sometimes served without player statistics, so fetchDocWithRetry retries a
-// few times rather than treat one bad response as final. DefaultFetchAttempts
-// is applied when a scraper doesn't set FetchAttempts explicitly (e.g. via the
-// CLI flags).
-const (
-	DefaultFetchAttempts = 3
-)
+const DefaultFetchAttempts = 3
 
-// fetchDocWithRetry fetches url, waiting for the __NEXT_DATA__ selector, and
-// retries up to FetchAttempts times (sleeping FetchRetryBackoff between each)
-// if the fetch fails or check rejects the document. A nil check accepts any
-// document that was fetched. FetchAttempts <= 0 is treated as
-// DefaultFetchAttempts; FetchRetryBackoff <= 0 retries without a delay.
-func (s *Scraper) fetchDocWithRetry(url string, check func(*goquery.Document) error) (*goquery.Document, error) {
-	attempts := s.FetchAttempts
-	if attempts <= 0 {
-		attempts = DefaultFetchAttempts
+// Init prepares the HTTP client. Scrape reports configuration errors through its output.
+func (s *Scraper) Init() {
+	if s.Timeout <= 0 {
+		s.initErr = errors.New("NBA timeout must be greater than zero")
+		return
 	}
-	backoff := s.FetchRetryBackoff
-	if backoff < 0 {
-		backoff = 0
+	s.initErr = nil
+	if s.NetworkHeaders == nil {
+		s.NetworkHeaders = NetworkHeaders
 	}
-	var lastErr error
-	for attempt := 1; attempt <= attempts; attempt++ {
-		doc, err := s.FetchDoc(url, Selector)
-		switch {
-		case err != nil:
-			lastErr = err
-		case check != nil:
-			if lastErr = check(doc); lastErr == nil {
-				return doc, nil
-			}
-		default:
-			return doc, nil
-		}
-		if attempt < attempts {
-			log.Printf("Attempt %d/%d fetching %s failed (%v); retrying in %s\n", attempt, attempts, url, lastErr, backoff)
-			time.Sleep(backoff)
-		}
+	if s.client == nil || s.client.Timeout != s.Timeout {
+		s.client = request.NewClient(s.Timeout)
 	}
-	return nil, lastErr
+}
+
+// Close releases the scraper's client reference. Go's default transport owns the shared connection pool.
+func (s *Scraper) Close() {
+	s.client = nil
+	s.initErr = nil
 }
