@@ -3,6 +3,7 @@
 package mma
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -14,6 +15,9 @@ import (
 func TestESPNMMMAMatchupScraper(T *testing.T) {
 	if testing.Short() {
 		T.Skip("Skipping integration test")
+	}
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		T.Skip("ESPN returns HTTP 202 for live requests from GitHub Actions runners")
 	}
 	matchupscraper := ESPNMMAMatchupScraper{
 		Year:              "2024",

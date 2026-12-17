@@ -3,6 +3,7 @@
 package mma
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -19,6 +20,9 @@ func int32ptr(i int32) *int32 {
 func TestESPNMMAFightDetailsScraper(T *testing.T) {
 	if testing.Short() {
 		T.Skip("Skipping integration test")
+	}
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		T.Skip("ESPN returns HTTP 202 for live requests from GitHub Actions runners")
 	}
 
 	fightdetailsscraper := ESPNMMAFightDetailsScraper{
