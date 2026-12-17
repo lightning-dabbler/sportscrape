@@ -1,7 +1,6 @@
 package wnba
 
 import (
-	"encoding/json"
 	"log"
 	"time"
 
@@ -44,8 +43,7 @@ func NewMatchupPeriodsScraper(options ...MatchupPeriodsScraperOption) *MatchupPe
 // matchup step first), unlike NBA's MatchupPeriodsScraper which is a
 // MatchupScraper-family feed. WNBA's schedule API carries no period data at
 // all - it only exists on the individual game's box-score page. No period
-// selection is exposed: this always returns whatever period breakdown the
-// box-score page currently has (partial mid-game, full once Final).
+// selection is exposed. Only final games produce period scores.
 type MatchupPeriodsScraper struct {
 	BaseEventDataScraper
 }
@@ -76,15 +74,9 @@ func (bs *MatchupPeriodsScraper) Scrape(matchup model.Matchup) sportscrape.Event
 	pullTimestamp := time.Now().UTC()
 	pullTimestampParquet := types.TimeToTIMESTAMP_MILLIS(pullTimestamp, true)
 	context.PullTimestamp = pullTimestamp
-	doc, err := bs.fetchDocWithRetry(url, nil)
-	if err != nil {
-		return sportscrape.EventDataOutput[model.MatchupPeriods]{Error: err, Context: context}
-	}
-	jsonstr := doc.Find(Selector).Text()
 	var jsonPayload jsonresponse.MatchupPeriodsJSON
 	var data []model.MatchupPeriods
-
-	err = json.Unmarshal([]byte(jsonstr), &jsonPayload)
+	err = bs.fetchFeed(url, "game", "", &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.MatchupPeriods]{Error: err, Context: context}
 	}

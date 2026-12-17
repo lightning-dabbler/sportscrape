@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Breaking for NBA and WNBA library users** — `NetworkHeaders` now uses `http.Header` instead of `network.Headers`. Clone the provider defaults with `NetworkHeaders.Clone()` and use `Set` or `Add` for overrides.
+- WNBA box scores, matchup periods and play-by-play now use HTTP. NBA and WNBA share a private Next.js client with independent deployment state. Schedule date ranges and output schemas are unchanged.
+- **Breaking for WNBA library users** — event scrapers no longer embed BaseDocumentScraper or expose DocumentRetriever, FetchDoc or wnba.Selector. Remove browser setup and use the existing timeout options. Configuration errors surface in scraper outputs.
 - The NBA.com provider now retrieves Next.js data directly over HTTP without a browser. Each attempt shares one timeout across JSON retrieval and deployment discovery. Configuration errors surface through scraper outputs.
 - **Breaking for NBA library users** — `nba.Scraper` no longer embeds `BaseDocumentScraper`. Remove `DocumentRetriever` assignments, browser setup and `KeepAlive` used to share a browser. Let each runner manage its scraper. The promoted `FetchDoc` method and `nba.Selector` are gone. Feed names, CLI commands and output schemas are unchanged.
 

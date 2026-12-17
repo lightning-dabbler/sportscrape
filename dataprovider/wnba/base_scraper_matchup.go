@@ -37,29 +37,7 @@ type BaseMatchupScraper struct {
 	FetchRetryBackoff time.Duration
 }
 
-func (bms *BaseMatchupScraper) Init() {
-	if bms.Date == "" {
-		log.Fatalln("Date is a required argument")
-	}
-	startT, err := util.DateStrToTime(bms.Date)
-	if err != nil {
-		log.Fatalln(err)
-	}
-	if bms.EndDate != "" {
-		endT, err := util.DateStrToTime(bms.EndDate)
-		if err != nil {
-			log.Fatalln(err)
-		}
-		if endT.Before(startT) {
-			log.Fatalln("EndDate must not be before Date")
-		}
-	}
-	// scraper.BaseJsonScraper[T].Init() is a no-op; called for interface parity
-	bms.BaseJsonScraper.Init()
-}
-
-// Close is a no-op: scraper.BaseJsonScraper has no Close(), and there is no
-// browser session for this scraper to tear down.
+// Close is a no-op because the schedule scraper uses the shared HTTP transport.
 func (bms *BaseMatchupScraper) Close() {}
 
 func (bms *BaseMatchupScraper) Provider() sportscrape.Provider {
@@ -78,6 +56,9 @@ func (bms *BaseMatchupScraper) dateRange() (time.Time, time.Time, error) {
 	end, err := util.DateStrToTime(bms.EndDate)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
+	}
+	if end.Before(start) {
+		return time.Time{}, time.Time{}, fmt.Errorf("EndDate must not be before Date")
 	}
 	return start, end, nil
 }

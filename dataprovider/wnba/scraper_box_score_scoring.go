@@ -1,7 +1,6 @@
 package wnba
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"time"
@@ -95,14 +94,9 @@ func (bs *BoxScoreScoringScraper) Scrape(matchup model.Matchup) sportscrape.Even
 	pullTimestamp := time.Now().UTC()
 	pullTimestampParquet := types.TimeToTIMESTAMP_MILLIS(pullTimestamp, true)
 	context.PullTimestamp = pullTimestamp
-	jsonstr, err := bs.fetchBoxScorePayload(url, "statistics")
-	if err != nil {
-		return sportscrape.EventDataOutput[model.BoxScoreScoring]{Error: err, Context: context}
-	}
 	var jsonPayload jsonresponse.BoxScoreScoringJSON
 	var data []model.BoxScoreScoring
-
-	err = json.Unmarshal([]byte(jsonstr), &jsonPayload)
+	err = bs.fetchFeed(url, "game", "statistics", &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.BoxScoreScoring]{Error: err, Context: context}
 	}
