@@ -2,25 +2,24 @@ package mma
 
 import (
 	"fmt"
-	"log"
+	"net/http"
 	"time"
 
 	"github.com/lightning-dabbler/sportscrape"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/espn/mma/jsonresponse"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/espn/mma/model"
-	"github.com/lightning-dabbler/sportscrape/scraper"
 )
 
-// const ESPNMMAEventsFeedURL = "https://www.espn.com/mma/schedule/_/year/%s?_xhr=pageContent"
 const ESPNMMAEventsFeedURL = "https://www.espn.com/mma/schedule/_/year/%s/league/%s"
 
 type ESPNMMAMatchupScraper struct {
-	scraper.BaseDocumentScraper
-	Year   string
-	League string
-	// FetchAttempts is the number of times to retry fetching the schedule
-	// page if ESPN serves a bot-check interstitial instead of real content.
-	// <= 0 falls back to DefaultFetchAttempts.
+	pageClient
+	Timeout        time.Duration
+	NetworkHeaders http.Header
+	Debug          bool
+	Year           string
+	League         string
+	// FetchAttempts includes the first request. Non-positive values use DefaultFetchAttempts.
 	FetchAttempts int
 	// FetchRetryBackoff is the delay between retry attempts.
 	// <= 0 retries without a delay.
@@ -28,53 +27,25 @@ type ESPNMMAMatchupScraper struct {
 }
 
 func (m *ESPNMMAMatchupScraper) Init() {
-	if m.Year == "" {
-		log.Fatalln("Year is a required argument")
-	}
-	if m.League == "" {
-		log.Fatalln("League is a required argument")
-	}
-	if m.League != "pfl" && m.League != "ufc" {
-		log.Fatalln("League must be either pfl or ufc")
-	}
-	m.BaseDocumentScraper.Init()
+	m.pageClient.init(m.Timeout, m.NetworkHeaders, m.Debug)
 }
 
 func (m *ESPNMMAMatchupScraper) Scrape() sportscrape.MatchupOutput[model.Matchup] {
 	url := fmt.Sprintf(ESPNMMAEventsFeedURL, m.Year, m.League)
 
-	payload, err := fetchESPNFittPayload(m.FetchDoc, url, "html", m.FetchAttempts, m.FetchRetryBackoff)
-	if err != nil {
-		return sportscrape.MatchupOutput[model.Matchup]{
-			Context: sportscrape.MatchupContext{
-				Errors: 1,
-				Skips:  0,
-			}, Error: err,
-		}
+	if m.Year == "" || (m.League != "ufc" && m.League != "pfl") || m.Timeout <= 0 {
+		return sportscrape.MatchupOutput[model.Matchup]{Error: fmt.Errorf("ESPN schedule requires a year, a valid league and a positive timeout")}
 	}
-
-	jsonRetriever := scraper.BaseJsonScraper[jsonresponse.ESPNMMASchedule]{}
-	data, err := jsonRetriever.HydrateModel(payload)
+	payload, err := m.fetch(url, m.FetchAttempts, m.FetchRetryBackoff)
+	var data jsonresponse.ESPNMMASchedule
+	if err == nil {
+		err = decodeSchedule(payload, &data)
+	}
 	if err != nil {
-		return sportscrape.MatchupOutput[model.Matchup]{
-			Context: sportscrape.MatchupContext{
-				Errors: 1,
-				Skips:  1,
-			},
-			Error: fmt.Errorf("could not unmarshall schedule data: %w", err),
-		}
+		return sportscrape.MatchupOutput[model.Matchup]{Context: sportscrape.MatchupContext{Errors: 1}, Error: err}
 	}
 	data.PullTime = time.Now()
-	matchups := data.GetScrapableMatchup()
-	output := make([]model.Matchup, 0, len(matchups))
-	output = append(output, matchups...)
-
-	return sportscrape.MatchupOutput[model.Matchup]{
-		Context: sportscrape.MatchupContext{
-			Errors: 0,
-		},
-		Output: output,
-	}
+	return sportscrape.MatchupOutput[model.Matchup]{Output: data.GetScrapableMatchup()}
 }
 
 func (m *ESPNMMAMatchupScraper) Feed() sportscrape.Feed {
