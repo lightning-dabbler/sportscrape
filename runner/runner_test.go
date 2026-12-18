@@ -53,7 +53,7 @@ func TestEventDataRunner(t *testing.T) {
 	assert.Empty(t, data)
 }
 
-// TestSkipErrors checks that fatal causes and skips leaving no records still fail the run.
+// TestSkipErrors checks that skips allow empty results while fatal causes still fail the run.
 func TestSkipErrors(t *testing.T) {
 	missing, unavailable, fatal := errors.New("missing"), errors.New("unavailable"), errors.New("fatal")
 	targets := []error{nil, missing, unavailable}
@@ -70,7 +70,7 @@ func TestSkipErrors(t *testing.T) {
 		{"wrapped", targets, wrap(wrap(unavailable)), []int{1}, nil},
 		{"joined", targets, wrap(errors.Join(missing, wrap(unavailable))), []int{1}, nil},
 		{"mixed", targets, wrap(errors.Join(missing, wrap(errors.Join(fatal, unavailable)))), []int{1}, fatal},
-		{"no records", targets, missing, nil, missing},
+		{"no records", targets, missing, nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := scraper.NewMockEventDataScraper[int, int](t)

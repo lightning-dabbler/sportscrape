@@ -24,9 +24,9 @@
 // If the data is still unavailable, Scrape returns [ErrBoxScoreStatsMissing].
 //
 // The CLI configures runner.EventDataRunnerConfig.SkipErrors to omit those
-// games from historical box score exports. If skips leave no records, the
-// command fails. Other errors remain fatal. Library runners are strict by
-// default. A date with no eligible games succeeds without writing a file.
+// games from historical box score exports. If all games are skipped or
+// ineligible, the command succeeds without writing a file. Other errors
+// remain fatal. Library runners are strict by default.
 //
 // Box scores preserve bare numeric minute strings as minutes and log a
 // warning. Parsed durations have no upper limit. Unparseable durations

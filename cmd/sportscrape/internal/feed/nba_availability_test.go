@@ -41,7 +41,8 @@ func TestWriteNBABoxScores(t *testing.T) {
 		failure string
 	}{
 		{"partial", []string{"valid", "missing"}, nba.Full, ""},
-		{"missing", []string{"missing"}, nba.Full, "no records"},
+		{"all skipped", []string{"missing"}, nba.Full, ""},
+		{"skipped and failed", []string{"missing", "failed"}, nba.Full, "503"},
 		{"service", []string{"valid", "failed"}, nba.Full, "503"},
 		{"decode", []string{"valid", "invalid"}, nba.Full, "decode"},
 		{"regulation", []string{"missing"}, nba.AllOT, ""},
