@@ -8,11 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `EventDataRunnerConfig.SkipErrors` accepts a list of errors to skip. Every cause of a joined error must match. The default remains strict.
+- `EventDataRunnerConfig.SkipErrors` accepts a list of errors to skip. Every cause of a joined error must match. The default remains strict (#178)
 
 ### Fixed
-- Historical NBA box score commands retry missing team statistics using the original page on the final retry. They warn and omit unavailable games when other games produce records. If skips leave no records, the command fails. HTTP and decoding errors still fail the export.
-- NBA box scores retain players with nonstandard minutes. Bare numeric strings retain their numeric value. Parsed durations have no upper limit. Unparseable durations become zero. Warnings identify the player and original value.
+- Historical NBA box score commands retry missing team statistics using the original page on the final retry. They warn and omit unavailable games when other games produce records. If skips leave no records, the command fails. HTTP and decoding errors still fail the export (#178)
+- NBA box scores retain players with nonstandard minutes. Bare numeric strings retain their numeric value. Parsed durations have no upper limit. Unparseable durations become zero. Warnings identify the player and original value (#178)
 
 ## [1.11.0] - 2026-12-17
 ### Fixed
