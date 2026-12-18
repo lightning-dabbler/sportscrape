@@ -8,7 +8,6 @@ import (
 	"github.com/lightning-dabbler/sportscrape"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/jsonresponse"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
-	"github.com/lightning-dabbler/sportscrape/util"
 	"github.com/xitongsys/parquet-go/types"
 )
 
@@ -70,7 +69,7 @@ func (bs *BoxScoreLiveScraper) Scrape(matchup model.Matchup) sportscrape.EventDa
 	context.PullTimestamp = pullTimestamp
 	var jsonPayload jsonresponse.BoxScoreLiveJSON
 	var data []model.BoxScoreLive
-	err = bs.fetchFeed(url, "game", "statistics", &jsonPayload.Props.PageProps.Game)
+	minutes, err := bs.fetchBoxScore(url, matchup.EventID, bs.Feed(), "statistics", &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.BoxScoreLive]{Error: err, Context: context}
 	}
@@ -138,16 +137,8 @@ func (bs *BoxScoreLiveScraper) Scrape(matchup model.Matchup) sportscrape.EventDa
 			TwoPointersMade:         stats.Statistics.TwoPointersMade,
 			TwoPointersPercentage:   stats.Statistics.TwoPointersPercentage,
 		}
-		mins, err := util.TransformMinutesPlayed(stats.Statistics.Minutes)
-		if err != nil {
-			return sportscrape.EventDataOutput[model.BoxScoreLive]{Error: err, Context: context}
-		}
-		minsCalc, err := util.TransformMinutesPlayed(stats.Statistics.MinutesCalculated)
-		if err != nil {
-			return sportscrape.EventDataOutput[model.BoxScoreLive]{Error: err, Context: context}
-		}
-		boxscore.Minutes = mins
-		boxscore.MinutesCalculated = minsCalc
+		boxscore.Minutes = minutes.parse(boxscore.PlayerID, "minutes", stats.Statistics.Minutes)
+		boxscore.MinutesCalculated = minutes.parse(boxscore.PlayerID, "minutesCalculated", stats.Statistics.MinutesCalculated)
 		data = append(data, boxscore)
 	}
 
@@ -209,16 +200,8 @@ func (bs *BoxScoreLiveScraper) Scrape(matchup model.Matchup) sportscrape.EventDa
 			TwoPointersPercentage:   stats.Statistics.TwoPointersPercentage,
 		}
 
-		mins, err := util.TransformMinutesPlayed(stats.Statistics.Minutes)
-		if err != nil {
-			return sportscrape.EventDataOutput[model.BoxScoreLive]{Error: err, Context: context}
-		}
-		minsCalc, err := util.TransformMinutesPlayed(stats.Statistics.MinutesCalculated)
-		if err != nil {
-			return sportscrape.EventDataOutput[model.BoxScoreLive]{Error: err, Context: context}
-		}
-		boxscore.Minutes = mins
-		boxscore.MinutesCalculated = minsCalc
+		boxscore.Minutes = minutes.parse(boxscore.PlayerID, "minutes", stats.Statistics.Minutes)
+		boxscore.MinutesCalculated = minutes.parse(boxscore.PlayerID, "minutesCalculated", stats.Statistics.MinutesCalculated)
 		data = append(data, boxscore)
 	}
 

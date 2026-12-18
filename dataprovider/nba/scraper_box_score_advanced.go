@@ -8,7 +8,6 @@ import (
 	"github.com/lightning-dabbler/sportscrape"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/jsonresponse"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
-	"github.com/lightning-dabbler/sportscrape/util"
 	"github.com/xitongsys/parquet-go/types"
 )
 
@@ -96,7 +95,7 @@ func (bs *BoxScoreAdvancedScraper) Scrape(matchup model.Matchup) sportscrape.Eve
 	context.PullTimestamp = pullTimestamp
 	var jsonPayload jsonresponse.BoxScoreAdvancedJSON
 	var data []model.BoxScoreAdvanced
-	err = bs.fetchFeed(url, "game", "statistics", &jsonPayload.Props.PageProps.Game)
+	minutes, err := bs.fetchBoxScore(url, matchup.EventID, bs.Feed(), "statistics", &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.BoxScoreAdvanced]{Error: err, Context: context}
 	}
@@ -154,13 +153,7 @@ func (bs *BoxScoreAdvancedScraper) Scrape(matchup model.Matchup) sportscrape.Eve
 			Possessions:                  stats.Statistics.Possessions,
 			PIE:                          stats.Statistics.PIE,
 		}
-		if stats.Statistics.Minutes != "" {
-			minutes, err := util.TransformMinutesPlayed(stats.Statistics.Minutes)
-			if err != nil {
-				return sportscrape.EventDataOutput[model.BoxScoreAdvanced]{Error: err, Context: context}
-			}
-			boxscore.Minutes = minutes
-		}
+		boxscore.Minutes = minutes.parse(boxscore.PlayerID, "minutes", stats.Statistics.Minutes)
 		data = append(data, boxscore)
 	}
 
@@ -211,13 +204,7 @@ func (bs *BoxScoreAdvancedScraper) Scrape(matchup model.Matchup) sportscrape.Eve
 			Possessions:                  stats.Statistics.Possessions,
 			PIE:                          stats.Statistics.PIE,
 		}
-		if stats.Statistics.Minutes != "" {
-			minutes, err := util.TransformMinutesPlayed(stats.Statistics.Minutes)
-			if err != nil {
-				return sportscrape.EventDataOutput[model.BoxScoreAdvanced]{Error: err, Context: context}
-			}
-			boxscore.Minutes = minutes
-		}
+		boxscore.Minutes = minutes.parse(boxscore.PlayerID, "minutes", stats.Statistics.Minutes)
 		data = append(data, boxscore)
 	}
 

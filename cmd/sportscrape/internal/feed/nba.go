@@ -11,6 +11,7 @@ import (
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
 	"github.com/lightning-dabbler/sportscrape/runner"
+	"github.com/lightning-dabbler/sportscrape/scraper"
 )
 
 var (
@@ -183,6 +184,19 @@ func (e *NBAExtractor) scrapeLiveBoxScore(ctx context.Context) error {
 	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
 }
 
+// writeNBABoxScores exports completed games and skips only those missing team statistics.
+func writeNBABoxScores[E any](ctx context.Context, e *NBAExtractor, matchups []model.Matchup, source scraper.EventDataScraper[model.Matchup, E]) error {
+	records, err := runner.NewEventDataRunner(runner.EventDataRunnerConfig[model.Matchup, E]{
+		Concurrency: e.Concurrency,
+		SkipErrors:  []error{nba.ErrBoxScoreStatsMissing},
+		Scraper:     source,
+	}).Run(matchups)
+	if err != nil {
+		return err
+	}
+	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+}
+
 func (e *NBAExtractor) scrapeAdvancedBoxScore(ctx context.Context, period nba.Period) error {
 	matchups, err := e.retrieveMatchup()
 	if err != nil {
@@ -194,16 +208,7 @@ func (e *NBAExtractor) scrapeAdvancedBoxScore(ctx context.Context, period nba.Pe
 	)
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreAdvanced]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeTraditionalBoxScore(ctx context.Context, period nba.Period) error {
@@ -217,16 +222,7 @@ func (e *NBAExtractor) scrapeTraditionalBoxScore(ctx context.Context, period nba
 	)
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreTraditional]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeScoringBoxScore(ctx context.Context, period nba.Period) error {
@@ -240,16 +236,7 @@ func (e *NBAExtractor) scrapeScoringBoxScore(ctx context.Context, period nba.Per
 	)
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreScoring]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeUsageBoxScore(ctx context.Context, period nba.Period) error {
@@ -263,16 +250,7 @@ func (e *NBAExtractor) scrapeUsageBoxScore(ctx context.Context, period nba.Perio
 	)
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreUsage]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeMiscBoxScore(ctx context.Context, period nba.Period) error {
@@ -286,16 +264,7 @@ func (e *NBAExtractor) scrapeMiscBoxScore(ctx context.Context, period nba.Period
 	)
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreMisc]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeFourFactorsBoxScore(ctx context.Context, period nba.Period) error {
@@ -309,16 +278,7 @@ func (e *NBAExtractor) scrapeFourFactorsBoxScore(ctx context.Context, period nba
 	)
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreFourFactors]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeHustleBoxScore(ctx context.Context) error {
@@ -329,16 +289,7 @@ func (e *NBAExtractor) scrapeHustleBoxScore(ctx context.Context) error {
 	scraper := nba.NewBoxScoreHustleScraper(nba.WithBoxScoreHustleTimeout(e.Timeout))
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreHustle]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeMatchupsBoxScore(ctx context.Context) error {
@@ -349,16 +300,7 @@ func (e *NBAExtractor) scrapeMatchupsBoxScore(ctx context.Context) error {
 	scraper := nba.NewBoxScoreMatchupsScraper(nba.WithBoxScoreMatchupsTimeout(e.Timeout))
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreMatchups]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeDefenseBoxScore(ctx context.Context) error {
@@ -369,16 +311,7 @@ func (e *NBAExtractor) scrapeDefenseBoxScore(ctx context.Context) error {
 	scraper := nba.NewBoxScoreDefenseScraper(nba.WithBoxScoreDefenseTimeout(e.Timeout))
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreDefense]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapeTrackingBoxScore(ctx context.Context) error {
@@ -389,16 +322,7 @@ func (e *NBAExtractor) scrapeTrackingBoxScore(ctx context.Context) error {
 	scraper := nba.NewBoxScoreTrackingScraper(nba.WithBoxScoreTrackingTimeout(e.Timeout))
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreTracking]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
 func (e *NBAExtractor) scrapePlayByPlay(ctx context.Context) error {

@@ -17,8 +17,21 @@
 // of this package.
 //
 // GJSON selects gameCardFeed, game or playByPlay from pageProps before typed
-// decoding. Final games listing players without any statistics or matchup
-// data are retried and may return [ErrBoxScoreStatsMissing].
+// decoding. For eligible final games, each
+// team needs at least one player with statistics for the requested feed.
+// Individual players may have no statistics. After a missing-stats response,
+// the last configured retry reads embedded HTML data for the same query.
+// If the data is still unavailable, Scrape returns [ErrBoxScoreStatsMissing].
+//
+// The CLI configures runner.EventDataRunnerConfig.SkipErrors to omit those
+// games from historical box score exports. If all games are skipped or
+// ineligible, the command succeeds without writing a file. Other errors
+// remain fatal. Library runners are strict by default.
+//
+// Box scores preserve bare numeric minute strings as minutes and log a
+// warning. Parsed durations have no upper limit. Unparseable durations
+// become zero with a warning. These zeros cannot be
+// distinguished from actual zeros in exported rows. Empty strings remain zero.
 //
 // # Lifecycle and retries
 //

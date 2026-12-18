@@ -17,31 +17,37 @@ import (
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/jsonresponse"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 func TestPageStats(t *testing.T) {
+	const ok = `[{"statistics":{"points":0}},{"personId":42}]`
+	const pairs = `[{"matchups":[{"statistics":{"matchupMinutes":"2:00"}}]}]`
 	for _, tc := range []struct {
-		game, key string
-		missing   bool
+		home, away, key string
+		missing         bool
 	}{
-		{`{"gameStatus":3,"homeTeam":{"players":[{"personId":1}]}}`, "statistics", true},
-		{`{"gameStatus":3,"awayTeam":{"players":[{"statistics":{}}]}}`, "matchups", true},
-		{`{"gameStatus":3,"homeTeam":{"players":[{}]},"awayTeam":{"players":[{"statistics":{}}]}}`, "statistics", false},
-		{`{"gameStatus":3,"homeTeam":{"players":[{"matchups":[]}]}}`, "matchups", false},
-		{`{"gameStatus":2,"homeTeam":{"players":[{}]}}`, "statistics", false},
-		{`{"gameStatus":3,"awayTeam":{"players":[]}}`, "statistics", false},
+		{ok, ok, "statistics", false},
+		{ok, `[{"statistics":{}}]`, "statistics", true},
+		{`[{"personId":1}]`, ok, "statistics", true},
+		{"[]", "[]", "statistics", true},
+		{pairs, pairs, "matchups", false},
+		{pairs, `[{"matchups":[]}]`, "matchups", true},
+		{ok, ok, "matchups", true},
 	} {
-		_, err := nextjs.SelectFeed([]byte(`{"game":`+tc.game+`}`), "game", validateStats(tc.key))
+		game := gjson.Parse(fmt.Sprintf(`{"homeTeam":{"players":%s},"awayTeam":{"players":%s}}`, tc.home, tc.away))
+		err := validateStats(game, tc.key)
 		if tc.missing {
 			require.ErrorIs(t, err, ErrBoxScoreStatsMissing)
 		} else {
 			require.NoError(t, err)
 		}
 	}
-	_, err := nextjs.SelectFeed([]byte(`{"game":{}}`), "game", validateStats("statistics"))
-	require.ErrorContains(t, err, "gameStatus")
-	_, err = nextjs.SelectFeed(nil, "game", validateStats("statistics"))
-	require.Error(t, err)
+	for _, bad := range []string{`{}`, `{"homeTeam":{"players":[]},"awayTeam":{"players":[{"statistics":false}]}}`} {
+		err := validateStats(gjson.Parse(bad), "statistics")
+		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrBoxScoreStatsMissing)
+	}
 }
 
 func isolatedSite(t *testing.T) {
@@ -75,17 +81,19 @@ func TestPageRetriesMissingStatistics(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		fmt.Fprint(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameStatus":3,"homeTeam":{"players":[{"personId":42}]}}}}}</script>`)
+		fmt.Fprint(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameStatus":3,"homeTeam":{"players":[{"personId":42}]},"awayTeam":{"players":[]}}}}}</script>`)
 	}))
 	defer server.Close()
-	var s Scraper
+	var s BaseEventDataScraper
+	s.FeedType = BoxScore
+	s.BoxScoreType = Advanced
 	s.Timeout = time.Second
 	s.FetchAttempts = 2
 	s.Init()
 	defer s.Close()
 
 	var payload jsonresponse.BoxScoreAdvancedJSON
-	err := s.fetchFeed(server.URL, "game", "statistics", &payload.Props.PageProps.Game)
+	_, err := s.fetchBoxScore(server.URL, "test", "", "statistics", &payload.Props.PageProps.Game)
 	require.ErrorIs(t, err, ErrBoxScoreStatsMissing)
 	require.EqualValues(t, 2, calls.Load())
 }
@@ -152,7 +160,7 @@ func BenchmarkBoxScorePage(b *testing.B) {
 					}
 				case "selective":
 					var part []byte
-					if part, err = nextjs.SelectFeed(data, "pageProps.game", validateStats("statistics")); err == nil {
+					if part, err = nextjs.SelectFeed(data, "pageProps.game", func(game gjson.Result) error { return validateStats(game, "statistics") }); err == nil {
 						err = json.Unmarshal(part, &payload.Props.PageProps.Game)
 					}
 				}
@@ -162,4 +170,55 @@ func BenchmarkBoxScorePage(b *testing.B) {
 			}
 		})
 	}
+}
+
+// TestGameMinutes checks duration conversion and fallback values without a playing-time cap.
+func TestGameMinutes(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want float32
+	}{
+		{"", 0}, {"0", 0}, {"1", 1}, {"1.5", 1.5}, {"-77:0-7", 0}, {"-79:0-12", 0}, {"95:09", 95.15}, {"28:39", 28.65}, {"PT10M30.00S", 10.5}, {"PT12M", 12}, {"NaN", 0}, {"Inf", 0}, {"-1", 0}, {"garbage", 0},
+	} {
+		g := gameMinutes{}
+		require.Equal(t, tc.want, g.parse(1, "minutes", tc.raw), tc.raw)
+	}
+	require.Equal(t, float32(51.5), gameMinutes{}.parse(1, "minutes", "51:30"))
+}
+
+// TestFinalAttemptRecoversFromHTML checks that the last retry preserves the original query.
+func TestFinalAttemptRecoversFromHTML(t *testing.T) {
+	isolatedSite(t)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		if r.URL.RawQuery != "period=1stHalf&type=traditional" {
+			t.Errorf("lost query %s", r.URL)
+		}
+		switch n {
+		case 1, 3:
+			if r.URL.Path != "/game/box-score" {
+				t.Errorf("expected HTML, got %s", r.URL)
+			}
+			fmt.Fprint(w, `<script id="__NEXT_DATA__">{"buildId":"build","props":{"pageProps":{"game":{"gameStatus":3,"homeTeam":{"players":[{"statistics":{"points":10}}]},"awayTeam":{"players":[{"statistics":{"points":11}}]}}}}}</script>`)
+		case 2:
+			if !strings.HasSuffix(r.URL.Path, ".json") {
+				t.Errorf("expected JSON, got %s", r.URL)
+			}
+			fmt.Fprint(w, `{"pageProps":{"game":{"gameStatus":3,"homeTeam":{"players":[{"personId":1}]},"awayTeam":{"players":[]}}}}`)
+		default:
+			t.Errorf("extra request")
+		}
+	}))
+	defer server.Close()
+	s := NewBoxScoreTraditionalScraper(WithBoxScoreTraditionalTimeout(time.Second), WithBoxScoreTraditionalPeriod(H1))
+	s.FetchAttempts = 2
+	s.Init()
+	defer s.Close()
+	for range 2 {
+		out := s.Scrape(model.Matchup{ShareURL: server.URL + "/game"})
+		require.NoError(t, out.Error)
+		require.Len(t, out.Output, 2)
+	}
+	require.EqualValues(t, 3, calls.Load())
 }

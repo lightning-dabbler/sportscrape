@@ -8,7 +8,6 @@ import (
 	"github.com/lightning-dabbler/sportscrape"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/jsonresponse"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
-	"github.com/lightning-dabbler/sportscrape/util"
 	"github.com/xitongsys/parquet-go/types"
 )
 
@@ -70,7 +69,7 @@ func (bs *BoxScoreMatchupsScraper) Scrape(matchup model.Matchup) sportscrape.Eve
 	context.PullTimestamp = pullTimestamp
 	var jsonPayload jsonresponse.BoxScoreMatchupsJSON
 	var data []model.BoxScoreMatchups
-	err = bs.fetchFeed(url, "game", "matchups", &jsonPayload.Props.PageProps.Game)
+	minutes, err := bs.fetchBoxScore(url, matchup.EventID, bs.Feed(), "matchups", &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.BoxScoreMatchups]{Error: err, Context: context}
 	}
@@ -136,13 +135,7 @@ func (bs *BoxScoreMatchupsScraper) Scrape(matchup model.Matchup) sportscrape.Eve
 				MatchupFreeThrowsAttempted:     matchup_.Statistics.MatchupFreeThrowsAttempted,
 				ShootingFouls:                  matchup_.Statistics.ShootingFouls,
 			}
-			if matchup_.Statistics.MatchupMinutes != "" {
-				minutes, err := util.TransformMinutesPlayed(matchup_.Statistics.MatchupMinutes)
-				if err != nil {
-					return sportscrape.EventDataOutput[model.BoxScoreMatchups]{Error: err, Context: context}
-				}
-				boxscore.MatchupMinutes = minutes
-			}
+			boxscore.MatchupMinutes = minutes.parse(boxscore.PlayerID, "matchupMinutes", matchup_.Statistics.MatchupMinutes)
 			data = append(data, boxscore)
 		}
 	}
@@ -201,13 +194,7 @@ func (bs *BoxScoreMatchupsScraper) Scrape(matchup model.Matchup) sportscrape.Eve
 				MatchupFreeThrowsAttempted:     matchup_.Statistics.MatchupFreeThrowsAttempted,
 				ShootingFouls:                  matchup_.Statistics.ShootingFouls,
 			}
-			if matchup_.Statistics.MatchupMinutes != "" {
-				minutes, err := util.TransformMinutesPlayed(matchup_.Statistics.MatchupMinutes)
-				if err != nil {
-					return sportscrape.EventDataOutput[model.BoxScoreMatchups]{Error: err, Context: context}
-				}
-				boxscore.MatchupMinutes = minutes
-			}
+			boxscore.MatchupMinutes = minutes.parse(boxscore.PlayerID, "matchupMinutes", matchup_.Statistics.MatchupMinutes)
 			data = append(data, boxscore)
 		}
 	}

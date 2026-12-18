@@ -26,6 +26,9 @@ type Client struct {
 	FetchRetryBackoff time.Duration
 	// Retryable identifies a provider validation failure that warrants another request.
 	Retryable error
+	// RetryWithHTML uses the original page for the last attempt following
+	// a retryable validation error. It never adds an extra attempt.
+	RetryWithHTML bool
 }
 
 type pageError struct {
@@ -76,9 +79,16 @@ func (s *Client) Fetch(page, key string, dest any, validate func(gjson.Result) e
 	if attempts <= 0 {
 		attempts = 3
 	}
+	var retryHTML bool
 	for attempt := 1; ; attempt++ {
 		ctx, cancel := context.WithTimeout(context.Background(), s.HTTP.Timeout)
-		data, err := s.fetchPageData(ctx, page, key, validate)
+		var data []byte
+		var err error
+		if retryHTML && attempt == attempts {
+			data, err = s.fetchHTML(ctx, page, key, validate, s.Site.current.Load())
+		} else {
+			data, err = s.fetchPageData(ctx, page, key, validate)
+		}
 		cancel()
 		if err == nil {
 			if err := json.Unmarshal(data, dest); err != nil {
@@ -86,6 +96,7 @@ func (s *Client) Fetch(page, key string, dest any, validate func(gjson.Result) e
 			}
 			return nil
 		}
+		retryHTML = s.RetryWithHTML && errors.Is(err, s.Retryable)
 		delay, retry := retryDelay(err, s.FetchRetryBackoff)
 		if attempt >= attempts || (!retry && !errors.Is(err, s.Retryable)) {
 			return fmt.Errorf("fetch Next.js %s from %s: %w", key, page, err)

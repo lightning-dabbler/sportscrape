@@ -8,7 +8,6 @@ import (
 	"github.com/lightning-dabbler/sportscrape"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/jsonresponse"
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
-	"github.com/lightning-dabbler/sportscrape/util"
 	"github.com/xitongsys/parquet-go/types"
 )
 
@@ -96,7 +95,7 @@ func (bs *BoxScoreScoringScraper) Scrape(matchup model.Matchup) sportscrape.Even
 	context.PullTimestamp = pullTimestamp
 	var jsonPayload jsonresponse.BoxScoreScoringJSON
 	var data []model.BoxScoreScoring
-	err = bs.fetchFeed(url, "game", "statistics", &jsonPayload.Props.PageProps.Game)
+	minutes, err := bs.fetchBoxScore(url, matchup.EventID, bs.Feed(), "statistics", &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.BoxScoreScoring]{Error: err, Context: context}
 	}
@@ -149,13 +148,7 @@ func (bs *BoxScoreScoringScraper) Scrape(matchup model.Matchup) sportscrape.Even
 			PercentageAssistedFGM:            stats.Statistics.PercentageAssistedFGM,
 			PercentageUnassistedFGM:          stats.Statistics.PercentageUnassistedFGM,
 		}
-		if stats.Statistics.Minutes != "" {
-			minutes, err := util.TransformMinutesPlayed(stats.Statistics.Minutes)
-			if err != nil {
-				return sportscrape.EventDataOutput[model.BoxScoreScoring]{Error: err, Context: context}
-			}
-			boxscore.Minutes = minutes
-		}
+		boxscore.Minutes = minutes.parse(boxscore.PlayerID, "minutes", stats.Statistics.Minutes)
 		data = append(data, boxscore)
 	}
 
@@ -199,13 +192,7 @@ func (bs *BoxScoreScoringScraper) Scrape(matchup model.Matchup) sportscrape.Even
 			PercentageAssistedFGM:            stats.Statistics.PercentageAssistedFGM,
 			PercentageUnassistedFGM:          stats.Statistics.PercentageUnassistedFGM,
 		}
-		if stats.Statistics.Minutes != "" {
-			minutes, err := util.TransformMinutesPlayed(stats.Statistics.Minutes)
-			if err != nil {
-				return sportscrape.EventDataOutput[model.BoxScoreScoring]{Error: err, Context: context}
-			}
-			boxscore.Minutes = minutes
-		}
+		boxscore.Minutes = minutes.parse(boxscore.PlayerID, "minutes", stats.Statistics.Minutes)
 		data = append(data, boxscore)
 	}
 
