@@ -69,7 +69,7 @@ func (pbp *PlayByPlayScraper) Scrape(matchup model.Matchup) sportscrape.EventDat
 	context.PullTimestamp = pullTimestamp
 	var jsonPayload jsonresponse.PlayByPlayJSON
 	var data []model.PlayByPlay
-	err = pbp.fetchFeed(url, "playByPlay", "", &jsonPayload.Props.PageProps.PlayByPlay)
+	err = pbp.fetchFeed(url, "playByPlay", nil, &jsonPayload.Props.PageProps.PlayByPlay)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.PlayByPlay]{Error: err, Context: context}
 	}

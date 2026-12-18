@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-18
+### Added
+- `EventDataRunnerConfig.SkipErrors` accepts a list of errors to skip. Every cause of a joined error must match. The default remains strict (#178)
+
+### Fixed
+- Historical NBA box score commands retry missing team statistics using the original page on the final retry. They log a warning for each unavailable game and omit it. If all games are skipped, the command succeeds without writing a file. HTTP and decoding errors still fail the export (#178)
+- NBA box scores retain players with nonstandard minutes. Bare numeric strings retain their numeric value. Parsed durations have no upper limit. Unparseable durations become zero. Warnings identify the player and original value (#178)
+
 ## [1.11.0] - 2026-12-17
 ### Fixed
 - ESPN UFC schedule discovery now reads the nested schedule object, restoring events that were silently omitted. Both UFC feeds use the pageContent JSON endpoint without Chromium.
