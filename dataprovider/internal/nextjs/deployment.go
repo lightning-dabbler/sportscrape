@@ -56,7 +56,11 @@ func (s *Client) fetchPageData(ctx context.Context, page, key string, validate f
 			return nil, err
 		}
 	}
-	// Use the HTML page's embedded data on first access or a stale deployment.
+	return s.fetchHTML(ctx, page, key, validate, id)
+}
+
+// fetchHTML reads embedded page data and refreshes the cached deployment.
+func (s *Client) fetchHTML(ctx context.Context, page, key string, validate func(gjson.Result) error, id *deployment) ([]byte, error) {
 	// Discovery and the JSON request share the same deadline.
 	body, err := s.getPage(ctx, page, false)
 	if err != nil {

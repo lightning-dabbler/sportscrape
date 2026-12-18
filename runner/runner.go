@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,6 +17,9 @@ import (
 // EventDataRunnerConfig
 
 type EventDataRunnerConfig[M, E any] struct {
+	// SkipErrors allows an event to be omitted when every cause matches a
+	// configured error. If skips leave no records, Run still returns an error.
+	SkipErrors  []error
 	Concurrency int
 	Scraper     scraper.EventDataScraper[M, E]
 	// KeepAlive, when true, skips calling Close() after Run() — the caller is
@@ -28,6 +33,7 @@ func NewEventDataRunner[M, E any](config EventDataRunnerConfig[M, E]) *EventData
 	}
 	r := &EventDataRunner[M, E]{
 		Concurrency: config.Concurrency,
+		SkipErrors:  slices.Clone(config.SkipErrors),
 		Scraper:     config.Scraper,
 		KeepAlive:   config.KeepAlive,
 	}
@@ -35,6 +41,9 @@ func NewEventDataRunner[M, E any](config EventDataRunnerConfig[M, E]) *EventData
 }
 
 type EventDataRunner[M, E any] struct {
+	// SkipErrors allows an event to be omitted when every cause matches a
+	// configured error. If skips leave no records, Run still returns an error.
+	SkipErrors  []error
 	Concurrency int
 	Scraper     scraper.EventDataScraper[M, E]
 	KeepAlive   bool
@@ -48,6 +57,25 @@ func (t *EventDataRunner[M, E]) Deprecated() bool {
 		return true
 	}
 	return feed.Deprecated()
+}
+
+// shouldSkip requires every cause of a wrapped or joined error to match a configured target.
+func shouldSkip(err error, targets []error) bool {
+	if len(targets) == 0 || err == nil {
+		return false
+	}
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		if joined, ok := cause.(interface{ Unwrap() []error }); ok {
+			children := joined.Unwrap()
+			for _, child := range children {
+				if !shouldSkip(child, targets) {
+					return false
+				}
+			}
+			return len(children) > 0
+		}
+	}
+	return slices.ContainsFunc(targets, func(target error) bool { return target != nil && errors.Is(err, target) })
 }
 
 func (t *EventDataRunner[M, E]) Run(matchups []M) ([]E, error) {
@@ -86,20 +114,36 @@ func (t *EventDataRunner[M, E]) Run(matchups []M) ([]E, error) {
 	close(eventData)
 
 	// Collect results
-	var errCnt int
+	var errCnt, skipped, successful int
 	var output []E
-	var outputErr error
+	var outputErr, skippedErr error
 	for ow := range eventData {
 		if ow.Error != nil {
-			errCnt += 1
-			outputErr = errors.Join(outputErr, fmt.Errorf("issue Scraping %v (%s vs %s) at url: '%s': %w", ow.Context.EventID, ow.Context.AwayTeam, ow.Context.HomeTeam, ow.Context.URL, ow.Error))
+			eventErr := fmt.Errorf("issue Scraping %v (%s vs %s) at url: '%s': %w", ow.Context.EventID, ow.Context.AwayTeam, ow.Context.HomeTeam, ow.Context.URL, ow.Error)
+			if shouldSkip(ow.Error, t.SkipErrors) {
+				skipped++
+				skippedErr = errors.Join(skippedErr, eventErr)
+				slog.Warn("Skipping event", "feed", t.Scraper.Feed(), "event_id", ow.Context.EventID, "away", ow.Context.AwayTeam, "home", ow.Context.HomeTeam, "url", ow.Context.URL, "error", ow.Error)
+				continue
+			}
+			errCnt++
+			outputErr = errors.Join(outputErr, eventErr)
 			continue
 		} else {
 			log.Printf("%v (%s vs %s) scraped for %v record(s) for %s at url: %s\n", ow.Context.EventID, ow.Context.AwayTeam, ow.Context.HomeTeam, len(ow.Output), t.Scraper.Feed(), ow.Context.URL)
 		}
+		if len(ow.Output) > 0 {
+			successful++
+		}
 		output = append(output, ow.Output...)
 	}
 	outputCount := len(output)
+	if len(t.SkipErrors) > 0 {
+		slog.Info("Event results", "feed", t.Scraper.Feed(), "successful", successful, "empty", matchupsCount-successful-skipped-errCnt, "skipped", skipped, "failed", errCnt)
+	}
+	if skipped > 0 && outputCount == 0 {
+		return nil, errors.Join(outputErr, fmt.Errorf("no records after skipping %d events: %w", skipped, skippedErr))
+	}
 	if errCnt != 0 {
 		log.Printf("error: %d/%d events errored out\n", errCnt, matchupsCount)
 		return nil, outputErr

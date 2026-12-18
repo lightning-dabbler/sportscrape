@@ -66,7 +66,7 @@ func (ms *MatchupPeriodsScraper) Scrape() sportscrape.MatchupOutput[model.Matchu
 		return output
 	}
 	pullts := time.Now().UTC()
-	err = ms.fetchFeed(url, "gameCardFeed", "", &jsonPayload.Props.PageProps.GameCardFeed)
+	err = ms.fetchFeed(url, "gameCardFeed", nil, &jsonPayload.Props.PageProps.GameCardFeed)
 	if err != nil {
 		output.Error = err
 		return output

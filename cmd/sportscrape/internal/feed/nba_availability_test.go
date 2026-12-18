@@ -1,0 +1,80 @@
+//go:build unit
+
+package feed
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lightning-dabbler/sportscrape/dataprovider/nba"
+	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
+	"github.com/stretchr/testify/require"
+)
+
+// TestWriteNBABoxScores checks which game results reach the exported file.
+func TestWriteNBABoxScores(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		away := `{"statistics":{"minutes":"1","points":10}}`
+		switch r.URL.Path {
+		case "/missing/box-score":
+			away = `{"personId":2}`
+		case "/failed/box-score":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		case "/invalid/box-score":
+			away = `{"statistics":{"points":"bad"}}`
+		}
+		fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameStatus":3,"period":1,"gameLabel":"Rising Stars Semifinal","homeTeam":{"players":[{"statistics":{"minutes":"-77:0-7","points":6}},{"statistics":{"minutes":"95:09","points":8}}]},"awayTeam":{"players":[%s]}}}}}</script>`, away)
+	}))
+	defer server.Close()
+	for _, tc := range []struct {
+		name    string
+		games   []string
+		period  nba.Period
+		failure string
+	}{
+		{"partial", []string{"valid", "missing"}, nba.Full, ""},
+		{"missing", []string{"missing"}, nba.Full, "no records"},
+		{"service", []string{"valid", "failed"}, nba.Full, "503"},
+		{"decode", []string{"valid", "invalid"}, nba.Full, "decode"},
+		{"regulation", []string{"missing"}, nba.AllOT, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var games []model.Matchup
+			for _, id := range tc.games {
+				games = append(games, model.Matchup{EventID: id, ShareURL: server.URL + "/" + id})
+			}
+			e := &NBAExtractor{OutputPath: filepath.Join(t.TempDir(), "games.jsonl"), Format: "jsonl", Concurrency: 2}
+			s := nba.NewBoxScoreTraditionalScraper(nba.WithBoxScoreTraditionalTimeout(time.Second), nba.WithBoxScoreTraditionalPeriod(tc.period))
+			s.FetchAttempts = 1
+			err := writeNBABoxScores(t.Context(), e, games, s)
+			if tc.failure != "" {
+				require.ErrorContains(t, err, tc.failure)
+			} else {
+				require.NoError(t, err)
+			}
+			if tc.name != "partial" {
+				require.NoFileExists(t, e.OutputPath)
+				return
+			}
+			body, err := os.ReadFile(e.OutputPath)
+			require.NoError(t, err)
+			lines := strings.Split(strings.TrimSpace(string(body)), "\n")
+			require.Len(t, lines, 3)
+			for i, line := range lines {
+				var row model.BoxScoreTraditional
+				require.NoError(t, json.Unmarshal([]byte(line), &row))
+				require.Equal(t, "valid", row.EventID)
+				require.EqualValues(t, []int{6, 8, 10}[i], row.Points)
+				require.Equal(t, []float32{0, 95.15, 1}[i], row.Minutes)
+			}
+		})
+	}
+}
