@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-18
 ### Added
 - `EventDataRunnerConfig.SkipErrors` accepts a list of errors to skip. Every cause of a joined error must match. The default remains strict (#178)
 
