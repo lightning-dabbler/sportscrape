@@ -95,7 +95,7 @@ func (bs *BoxScoreMiscScraper) Scrape(matchup model.Matchup) sportscrape.EventDa
 	context.PullTimestamp = pullTimestamp
 	var jsonPayload jsonresponse.BoxScoreMiscJSON
 	var data []model.BoxScoreMisc
-	minutes, err := bs.fetchBoxScore(url, matchup.EventID, bs.Feed(), "statistics", &jsonPayload.Props.PageProps.Game)
+	minutes, err := bs.fetchBoxScore(url, matchup.EventID, bs.Feed(), &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.BoxScoreMisc]{Error: err, Context: context}
 	}

@@ -24,6 +24,9 @@ type Client struct {
 	Debug             bool
 	FetchAttempts     int
 	FetchRetryBackoff time.Duration
+	// RetryBackoff optionally adjusts the configured delay after a failed
+	// attempt (numbered from one). A server-specified delay takes precedence.
+	RetryBackoff func(base time.Duration, attempt int) time.Duration
 	// Retryable identifies a provider validation failure that warrants another request.
 	Retryable error
 	// RetryWithHTML uses the original page for the last attempt following
@@ -42,25 +45,30 @@ func (e *pageError) Error() string {
 }
 
 // retryDelay distinguishes transient failures from configuration and schema errors.
-func retryDelay(err error, backoff time.Duration) (time.Duration, bool) {
+func (s *Client) retryDelay(err error, attempt int) (time.Duration, bool) {
 	var response *pageError
 	if errors.As(err, &response) {
-		if response.status == http.StatusTooManyRequests {
-			if response.retryAfter > 0 {
-				return response.retryAfter, true
-			}
-			return backoff, true
+		throttled := response.status == http.StatusTooManyRequests
+		if !throttled && (response.status < 500 || response.status >= 600) {
+			return 0, false
 		}
-		return backoff, response.status >= 500 && response.status < 600
+		if response.retryAfter > 0 && (throttled || s.RetryBackoff != nil) {
+			return response.retryAfter, true
+		}
+	} else if !errors.Is(err, s.Retryable) && !isConnectionError(err) {
+		return 0, false
 	}
-	var networkErr net.Error
-	return backoff, errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkErr) && networkErr.Timeout()) || isConnectionError(err)
+	if s.RetryBackoff != nil {
+		return s.RetryBackoff(s.FetchRetryBackoff, attempt), true
+	}
+	return s.FetchRetryBackoff, true
 }
 
 func isConnectionError(err error) bool {
 	var op *net.OpError
-	return errors.As(err, &op)
+	var networkErr net.Error
+	return errors.As(err, &op) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkErr) && networkErr.Timeout())
 }
 
 func parseRetryAfter(value string) time.Duration {
@@ -97,8 +105,11 @@ func (s *Client) Fetch(page, key string, dest any, validate func(gjson.Result) e
 			return nil
 		}
 		retryHTML = s.RetryWithHTML && errors.Is(err, s.Retryable)
-		delay, retry := retryDelay(err, s.FetchRetryBackoff)
-		if attempt >= attempts || (!retry && !errors.Is(err, s.Retryable)) {
+		if attempt >= attempts {
+			return fmt.Errorf("fetch Next.js %s from %s: %w", key, page, err)
+		}
+		delay, retry := s.retryDelay(err, attempt)
+		if !retry {
 			return fmt.Errorf("fetch Next.js %s from %s: %w", key, page, err)
 		}
 		log.Printf("Attempt %d/%d fetching %s failed (%v); retrying in %s", attempt, attempts, page, err, delay)

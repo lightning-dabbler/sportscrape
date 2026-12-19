@@ -1,7 +1,8 @@
+//go:build integration
+
 package nba
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -44,9 +45,6 @@ func TestBoxScoreAdvancedScraper(t *testing.T) {
 	)
 
 	records, err := boxscorerunner.Run(matchups)
-	if errors.Is(err, ErrBoxScoreStatsMissing) {
-		t.Skip(err)
-	}
 	require.NoError(t, err)
 	n_records := len(records)
 	assert.Equal(t, 29, n_records, "29 stat lines")
@@ -88,4 +86,35 @@ func TestBoxScoreAdvancedScraper(t *testing.T) {
 	assert.Equal(t, float32(86.24), testRecord.PacePer40)
 	assert.Equal(t, int32(70), testRecord.Possessions)
 	assert.Equal(t, float32(0.097), testRecord.PIE)
+}
+
+// These games have intermittently appeared empty on NBA.com.
+func TestHistoricalAdvancedBoxScores(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test")
+	}
+	s := NewBoxScoreAdvancedScraper(WithBoxScoreAdvancedTimeout(30*time.Second), WithBoxScoreAdvancedPeriod(Full))
+	s.FetchRetryBackoff = 5 * time.Second
+	s.Init()
+	defer s.Close()
+	for _, tc := range []struct{ slug, id, away, home string }{
+		{"cha-vs-phx", "0021900590", "Charlotte Hornets", "Phoenix Suns"},
+		{"uta-vs-nop", "0021900616", "Utah Jazz", "New Orleans Pelicans"},
+		{"den-vs-gsw", "0021900617", "Denver Nuggets", "Golden State Warriors"},
+	} {
+		t.Run(tc.slug, func(t *testing.T) {
+			out := s.Scrape(model.Matchup{
+				EventID: tc.id, EventStatus: 3,
+				ShareURL: "https://www.nba.com/game/" + tc.slug + "-" + tc.id,
+			})
+			require.NoError(t, out.Error)
+			teams := make(map[string]bool)
+			for _, row := range out.Output {
+				if row.OffensiveRating > 0 {
+					teams[row.TeamNameFull] = true
+				}
+			}
+			require.Equal(t, map[string]bool{tc.away: true, tc.home: true}, teams)
+		})
+	}
 }

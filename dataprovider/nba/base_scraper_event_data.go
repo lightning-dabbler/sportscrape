@@ -128,5 +128,5 @@ func (beds *BaseEventDataScraper) LiveBoxScoreDataAvailable(gameStatus int32) bo
 }
 
 // ErrBoxScoreStatsMissing is returned (wrapped) by box score scrapers when the
-// requested statistics are still unavailable for either team after retries.
+// requested statistics are missing for either team after retries.
 var ErrBoxScoreStatsMissing = errors.New("box score payload is missing player stats")

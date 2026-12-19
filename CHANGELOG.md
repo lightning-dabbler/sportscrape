@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- All NBA box score commands now fail the export when either team lacks the requested statistics after retries. Live box scores validate both teams while the game is in progress. Box score retries use exponential backoff with ±20% jitter and a 60-second cap unless the server specifies a retry delay.
 
 ## [1.12.0] - 2026-12-18
 ### Added

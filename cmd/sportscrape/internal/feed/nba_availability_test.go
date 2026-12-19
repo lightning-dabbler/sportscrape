@@ -40,9 +40,10 @@ func TestWriteNBABoxScores(t *testing.T) {
 		period  nba.Period
 		failure string
 	}{
-		{"partial", []string{"valid", "missing"}, nba.Full, ""},
-		{"all skipped", []string{"missing"}, nba.Full, ""},
-		{"skipped and failed", []string{"missing", "failed"}, nba.Full, "503"},
+		{"valid", []string{"valid"}, nba.Full, ""},
+		{"partial", []string{"valid", "missing"}, nba.Full, "awayTeam"},
+		{"missing", []string{"missing"}, nba.Full, "awayTeam"},
+		{"missing and failed", []string{"missing", "failed"}, nba.Full, "503"},
 		{"service", []string{"valid", "failed"}, nba.Full, "503"},
 		{"decode", []string{"valid", "invalid"}, nba.Full, "decode"},
 		{"regulation", []string{"missing"}, nba.AllOT, ""},
@@ -61,7 +62,7 @@ func TestWriteNBABoxScores(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			if tc.name != "partial" {
+			if tc.name != "valid" {
 				require.NoFileExists(t, e.OutputPath)
 				return
 			}

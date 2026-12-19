@@ -105,10 +105,34 @@ func TestRetryAfter(t *testing.T) {
 	for _, value := range []string{"invalid", "-1", ""} {
 		require.Zero(t, parseRetryAfter(value))
 	}
-	delay, ok := retryDelay(&pageError{status: 429, retryAfter: parseRetryAfter("7")}, time.Second)
+	client := Client{FetchRetryBackoff: time.Second}
+	delay, ok := client.retryDelay(&pageError{status: 429, retryAfter: parseRetryAfter("7")}, 1)
 	require.True(t, ok)
 	require.Equal(t, 7*time.Second, delay)
 	require.InDelta(t, 60, parseRetryAfter(time.Now().UTC().Add(time.Minute).Format(http.TimeFormat)).Seconds(), 2)
+}
+
+func TestRetryBackoff(t *testing.T) {
+	missing := fmt.Errorf("missing statistics")
+	client := Client{FetchRetryBackoff: 3 * time.Second, Retryable: missing}
+	delay, retry := client.retryDelay(missing, 2)
+	require.True(t, retry)
+	require.Equal(t, 3*time.Second, delay)
+	client.RetryBackoff = func(base time.Duration, attempt int) time.Duration {
+		return base * time.Duration(attempt)
+	}
+	for _, err := range []error{fmt.Errorf("game: %w", missing), context.DeadlineExceeded, &pageError{status: 503}, &pageError{status: 429}} {
+		delay, retry = client.retryDelay(err, 2)
+		require.True(t, retry)
+		require.Equal(t, 6*time.Second, delay)
+	}
+	for _, status := range []int{429, 503} {
+		delay, retry = client.retryDelay(&pageError{status: status, retryAfter: 90 * time.Second}, 2)
+		require.True(t, retry)
+		require.Equal(t, 90*time.Second, delay)
+	}
+	_, retry = client.retryDelay(&pageError{status: 403}, 2)
+	require.False(t, retry)
 }
 
 func TestSharedAttemptDeadline(t *testing.T) {
