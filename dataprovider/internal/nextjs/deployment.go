@@ -47,9 +47,9 @@ func (s *Client) fetchPageData(ctx context.Context, page, key string, validate f
 		}
 		endpoint.Path = id.prefix + "/_next/data/" + id.buildID + "/" + id.locale + endpoint.Path + ".json"
 		endpoint.RawPath = ""
-		body, err := s.getPage(ctx, endpoint.String(), true)
+		responseData, err := s.getPage(ctx, endpoint.String(), true)
 		if err == nil {
-			return SelectFeed(body, "pageProps."+key, validate)
+			return responseData.selectFeed("pageProps."+key, validate)
 		}
 		var response *pageError
 		if !errors.As(err, &response) || response.status != http.StatusNotFound {
@@ -62,15 +62,15 @@ func (s *Client) fetchPageData(ctx context.Context, page, key string, validate f
 // fetchHTML reads embedded page data and refreshes the cached deployment.
 func (s *Client) fetchHTML(ctx context.Context, page, key string, validate func(gjson.Result) error, id *deployment) ([]byte, error) {
 	// Discovery and the JSON request share the same deadline.
-	body, err := s.getPage(ctx, page, false)
+	responseData, err := s.getPage(ctx, page, false)
 	if err != nil {
 		return nil, err
 	}
-	data, err := SelectFeed(body, "props.pageProps."+key, validate)
-	if err != nil && !errors.Is(err, s.Retryable) {
+	data, err := responseData.selectFeed("props.pageProps."+key, validate)
+	if err != nil && !s.retryablePayload(err) {
 		return nil, err
 	}
 	// A slow request must not overwrite a newer deployment discovered by another worker.
-	s.Site.current.CompareAndSwap(id, discover(body))
+	s.Site.current.CompareAndSwap(id, discover(responseData.body))
 	return data, err
 }

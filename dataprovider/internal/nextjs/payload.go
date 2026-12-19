@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"golang.org/x/net/html"
 	"io"
+	"strings"
+
+	"golang.org/x/net/html"
 
 	"github.com/tidwall/gjson"
 )
@@ -38,11 +40,27 @@ func nextScript(r io.Reader) ([]byte, error) {
 	}
 }
 
+// ErrFeedMissing indicates an absent or null feed in a valid pageProps object.
+var ErrFeedMissing = errors.New("missing Next.js")
+
 // SelectFeed returns a slice of the original response for typed decoding.
 func SelectFeed(body []byte, path string, validate func(gjson.Result) error) ([]byte, error) {
 	data := gjson.GetBytes(body, path)
 	if !data.IsObject() {
-		return nil, fmt.Errorf("missing Next.js %s", path)
+		i := strings.LastIndexByte(path, '.')
+		if data.Type != gjson.Null || i < 1 || !gjson.ValidBytes(body) {
+			return nil, fmt.Errorf("missing or invalid Next.js %s", path)
+		}
+		props := gjson.GetBytes(body, path[:i])
+		if !props.IsObject() {
+			return nil, fmt.Errorf("missing or invalid Next.js %s", path[:i])
+		}
+		var keys []string
+		props.ForEach(func(k, _ gjson.Result) bool {
+			keys = append(keys, k.String())
+			return true
+		})
+		return nil, fmt.Errorf("%w %s pageProps_keys=%q", ErrFeedMissing, path, keys)
 	}
 	raw := body[data.Index : data.Index+len(data.Raw)]
 	if validate != nil {

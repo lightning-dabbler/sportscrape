@@ -222,3 +222,91 @@ func TestFinalAttemptRecoversFromHTML(t *testing.T) {
 	}
 	require.EqualValues(t, 3, calls.Load())
 }
+
+func TestHistoricalMissingGame(t *testing.T) {
+	const team = `{"players":[{"personId":42,"statistics":{"points":17,"minutes":"12:00"}}]}`
+	const valid = `{"game":{"gameStatus":3,"homeTeam":` + team + `,"awayTeam":` + team + `}}`
+	for _, tc := range []struct {
+		name, last        string
+		lastAttempt, rows int
+		fatal             bool
+	}{
+		{"missing", `{"other":1}`, 5, 0, false},
+		{"null", `{"game":null}`, 5, 0, false},
+		{"JSON recovery", valid, 2, 2, false},
+		{"HTML recovery", valid, 5, 2, false},
+		{"invalid game", `{"game":[]}`, 2, 0, true},
+		{"malformed", `{"game":null`, 2, 0, true},
+		{"HTTP failure", "", 5, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolatedSite(t)
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := int(calls.Add(1))
+				if n == 1 {
+					fmt.Fprint(w, `<script id="__NEXT_DATA__">{"buildId":"id","props":{"pageProps":`+valid+`}}</script>`)
+					return
+				}
+				attempt := n - 1
+				path := "/_next/data/id/en/game/test/box-score.json"
+				if attempt == 5 {
+					path = "/game/test/box-score"
+				}
+				if r.URL.Path != path || r.URL.RawQuery != "period=All&type=traditional" {
+					t.Errorf("attempt %d unexpected URL %s", attempt, r.URL)
+				}
+				props := `{"other":1}`
+				if attempt%2 == 0 {
+					props = `{"game":null}`
+				}
+				if attempt == tc.lastAttempt {
+					props = tc.last
+				}
+				if props == "" {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				if attempt == 5 {
+					fmt.Fprint(w, `<script id="__NEXT_DATA__">{"buildId":"id","props":{"pageProps":`+props+`}}</script>`)
+				} else {
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprint(w, `{"pageProps":`+props+`}`)
+				}
+			}))
+			defer server.Close()
+			s := NewBoxScoreTraditionalScraper(WithBoxScoreTraditionalTimeout(time.Second), WithBoxScoreTraditionalPeriod(Full))
+			s.FetchAttempts = 5
+			s.Init()
+			defer s.Close()
+			m := model.Matchup{EventID: "test", ShareURL: server.URL + "/game/test"}
+			require.NoError(t, s.Scrape(m).Error)
+			out := s.Scrape(m)
+			require.EqualValues(t, tc.lastAttempt+1, calls.Load())
+			require.Equal(t, m.EventID, out.Context.EventID)
+			if tc.fatal {
+				require.Error(t, out.Error)
+				require.NotErrorIs(t, out.Error, nextjs.ErrFeedMissing)
+			} else {
+				require.NoError(t, out.Error)
+			}
+			require.Len(t, out.Output, tc.rows)
+		})
+	}
+}
+
+func TestLiveMissingGameFailsImmediately(t *testing.T) {
+	isolatedSite(t)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		fmt.Fprint(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":null}}}</script>`)
+	}))
+	defer server.Close()
+	s := NewBoxScoreLiveScraper(WithBoxScoreLiveTimeout(time.Second))
+	s.Init()
+	defer s.Close()
+	out := s.Scrape(model.Matchup{ShareURL: server.URL + "/game/test"})
+	require.ErrorIs(t, out.Error, nextjs.ErrFeedMissing)
+	require.EqualValues(t, 1, calls.Load())
+}

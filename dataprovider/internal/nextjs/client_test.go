@@ -226,3 +226,32 @@ func TestCustomRequestHeaders(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "text/html", headers.Get("Accept"))
 }
+
+func TestMissingFeedClassification(t *testing.T) {
+	for _, body := range []string{`{"pageProps":{}}`, `{"pageProps":{"game":null}}`} {
+		_, err := SelectFeed([]byte(body), "pageProps.game", nil)
+		require.ErrorIs(t, err, ErrFeedMissing)
+	}
+	for _, body := range []string{`{}`, `{"pageProps":null}`, `{"pageProps":[]}`, `{"pageProps":{"game":1}}`, `{"pageProps":{"game":null}`} {
+		_, err := SelectFeed([]byte(body), "pageProps.game", nil)
+		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrFeedMissing)
+	}
+}
+
+func TestMissingFeedDiagnostics(t *testing.T) {
+	const body = `{"pageProps":{"scores":[],"date":"today"}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, body)
+	}))
+	defer server.Close()
+	c := testClient("id")
+	c.FetchAttempts = 1
+	c.RetryMissingFeed = true
+	err := c.Fetch(server.URL+"/game", "game", nil, nil)
+	require.ErrorIs(t, err, ErrFeedMissing)
+	for _, field := range []string{"attempt=1", "method=JSON", fmt.Sprintf("response_bytes=%d", len(body)), `content_type="application/json"`, server.URL + "/_next/data/id/en/game.json", `pageProps_keys=["scores" "date"]`} {
+		require.ErrorContains(t, err, field)
+	}
+}

@@ -3,6 +3,7 @@ package nba
 import (
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/lightning-dabbler/sportscrape"
@@ -14,6 +15,10 @@ var site = new(nextjs.Site)
 
 // fetchFeed validates a Next.js feed before decoding it into dest.
 func (s *Scraper) fetchFeed(page, key string, validate func(gjson.Result) error, dest any) error {
+	return s.fetch(page, key, validate, dest, false)
+}
+
+func (s *Scraper) fetch(page, key string, validate func(gjson.Result) error, dest any, retryMissing bool) error {
 	if s.initErr != nil {
 		return s.initErr
 	}
@@ -32,6 +37,7 @@ func (s *Scraper) fetchFeed(page, key string, validate func(gjson.Result) error,
 		FetchAttempts:     attempts,
 		FetchRetryBackoff: s.FetchRetryBackoff,
 		Retryable:         ErrBoxScoreStatsMissing,
+		RetryMissingFeed:  retryMissing,
 		RetryWithHTML:     validate != nil,
 	}
 	return client.Fetch(page, key, dest, validate)
@@ -40,7 +46,8 @@ func (s *Scraper) fetchFeed(page, key string, validate func(gjson.Result) error,
 // fetchBoxScore loads one game and returns a minutes parser for that game and feed.
 func (s *BaseEventDataScraper) fetchBoxScore(page, eventID string, feed sportscrape.Feed, key string, dest any) (gameMinutes, error) {
 	minutes := gameMinutes{eventID: eventID, feed: feed}
-	err := s.fetchFeed(page, "game", func(game gjson.Result) error {
+	historical := s.BoxScoreType != Live
+	err := s.fetch(page, "game", func(game gjson.Result) error {
 		status := game.Get("gameStatus")
 		if status.Type != gjson.Number {
 			return fmt.Errorf("missing or invalid NBA game.gameStatus")
@@ -58,7 +65,12 @@ func (s *BaseEventDataScraper) fetchBoxScore(page, eventID string, feed sportscr
 			}
 		}
 		return validateStats(game, key)
-	}, dest)
+	}, dest, historical)
+	if historical && errors.Is(err, nextjs.ErrFeedMissing) {
+		// The untouched game's zero status yields no rows in every historical scraper.
+		log.Printf("Warning: NBA game unavailable event_id=%q feed=%q period=%q url=%q error=%q", eventID, feed, s.Period.Period(), page, err)
+		return minutes, nil
+	}
 	return minutes, err
 }
 

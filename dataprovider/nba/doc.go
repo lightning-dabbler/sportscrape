@@ -17,7 +17,12 @@
 // of this package.
 //
 // GJSON selects gameCardFeed, game or playByPlay from pageProps before typed
-// decoding. For eligible final games, each
+// decoding. Historical box scores retry an absent or null game in a valid
+// pageProps object. The last retry reads the original HTML page. If the game
+// is still missing, Scrape logs a warning and returns no rows and no error.
+// Malformed responses and exhausted HTTP failures still return errors.
+//
+// For eligible final games, each
 // team needs at least one player with statistics for the requested feed.
 // Individual players may have no statistics. After a missing-stats response,
 // the last configured retry reads embedded HTML data for the same query.

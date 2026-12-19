@@ -2,6 +2,7 @@
 package nextjs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,8 @@ type Client struct {
 	FetchRetryBackoff time.Duration
 	// Retryable identifies a provider validation failure that warrants another request.
 	Retryable error
+	// RetryMissingFeed also retries absent or null feeds.
+	RetryMissingFeed bool
 	// RetryWithHTML uses the original page for the last attempt following
 	// a retryable validation error. It never adds an extra attempt.
 	RetryWithHTML bool
@@ -73,6 +76,10 @@ func parseRetryAfter(value string) time.Duration {
 	return 0
 }
 
+func (s *Client) retryablePayload(err error) bool {
+	return errors.Is(err, s.Retryable) || (s.RetryMissingFeed && errors.Is(err, ErrFeedMissing))
+}
+
 // Fetch decodes the selected object into dest after optional provider validation.
 func (s *Client) Fetch(page, key string, dest any, validate func(gjson.Result) error) error {
 	attempts := s.FetchAttempts
@@ -96,9 +103,13 @@ func (s *Client) Fetch(page, key string, dest any, validate func(gjson.Result) e
 			}
 			return nil
 		}
-		retryHTML = s.RetryWithHTML && errors.Is(err, s.Retryable)
+		if s.RetryMissingFeed && errors.Is(err, ErrFeedMissing) {
+			err = fmt.Errorf("attempt=%d attempts=%d %w", attempt, attempts, err)
+		}
+		payloadRetry := s.retryablePayload(err)
+		retryHTML = s.RetryWithHTML && (payloadRetry || retryHTML)
 		delay, retry := retryDelay(err, s.FetchRetryBackoff)
-		if attempt >= attempts || (!retry && !errors.Is(err, s.Retryable)) {
+		if attempt >= attempts || (!retry && !payloadRetry) {
 			return fmt.Errorf("fetch Next.js %s from %s: %w", key, page, err)
 		}
 		log.Printf("Attempt %d/%d fetching %s failed (%v); retrying in %s", attempt, attempts, page, err, delay)
@@ -106,10 +117,24 @@ func (s *Client) Fetch(page, key string, dest any, validate func(gjson.Result) e
 	}
 }
 
-func (s *Client) getPage(ctx context.Context, address string, data bool) ([]byte, error) {
+type pageResponse struct {
+	body                     []byte
+	method, url, contentType string
+	size                     int64
+}
+
+func (r pageResponse) selectFeed(path string, validate func(gjson.Result) error) ([]byte, error) {
+	data, err := SelectFeed(r.body, path, validate)
+	if r.method != "" && errors.Is(err, ErrFeedMissing) {
+		return nil, fmt.Errorf("%w method=%s response_bytes=%d content_type=%q url=%q", err, r.method, r.size, r.contentType, r.url)
+	}
+	return data, err
+}
+
+func (s *Client) getPage(ctx context.Context, address string, data bool) (pageResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, err
+		return pageResponse{}, err
 	}
 	for key, values := range s.NetworkHeaders {
 		for _, value := range values {
@@ -124,14 +149,35 @@ func (s *Client) getPage(ctx context.Context, address string, data bool) ([]byte
 	}
 	resp, err := s.HTTP.Do(req)
 	if err != nil {
-		return nil, err
+		return pageResponse{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, &pageError{url: address, status: resp.StatusCode, retryAfter: parseRetryAfter(resp.Header.Get("Retry-After"))}
+		return pageResponse{}, &pageError{url: address, status: resp.StatusCode, retryAfter: parseRetryAfter(resp.Header.Get("Retry-After"))}
 	}
+	result := pageResponse{url: address, contentType: resp.Header.Get("Content-Type")}
 	if data {
-		return io.ReadAll(resp.Body)
+		result.body, err = io.ReadAll(resp.Body)
+		result.size = int64(len(result.body))
+		if s.RetryMissingFeed {
+			result.method = "JSON"
+		}
+		return result, err
 	}
-	return nextScript(resp.Body)
+	var reader io.Reader = resp.Body
+	if s.RetryMissingFeed {
+		result.method = "HTML"
+		result.size = resp.ContentLength
+		// Compressed and chunked responses may have no declared size.
+		if result.size < 0 {
+			body, err := io.ReadAll(resp.Body)
+			if err != nil {
+				return pageResponse{}, err
+			}
+			result.size = int64(len(body))
+			reader = bytes.NewReader(body)
+		}
+	}
+	result.body, err = nextScript(reader)
+	return result, err
 }
