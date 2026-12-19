@@ -54,4 +54,15 @@
 // type parameter for traditional, advanced, misc, scoring, usage, fourfactors,
 // tracking, hustle, defense and matchups. The first six support All, Q1–Q4,
 // 1stHalf, 2ndHalf and AllOT. Play-by-play uses /play-by-play?period=All.
+//
+// [AllOT] requests OT1 for a single overtime and AllOT for multiple
+// overtimes. Final regulation games produce no rows. If EventStatusText
+// is missing or unrecognized, the first response determines whether an
+// additional OT1 request is needed. The corrected URL gets its own retry
+// budget. EventDataContext.URL records the final page requested.
+//
+// NBA.com can return full-game numbers for an unsupported period. Before
+// accepting overtime stats, the scraper checks the game, resource and
+// period range in boxscoreParams.initialBoxscoreCacheKey. A missing or
+// incorrect range is retried and fails the export if it persists.
 package nba

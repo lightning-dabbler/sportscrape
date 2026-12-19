@@ -31,7 +31,7 @@ func TestWriteNBABoxScores(t *testing.T) {
 		case "/invalid/box-score":
 			away = `{"statistics":{"points":"bad"}}`
 		}
-		fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameStatus":3,"period":1,"gameLabel":"Rising Stars Semifinal","homeTeam":{"players":[{"statistics":{"minutes":"-77:0-7","points":6}},{"statistics":{"minutes":"95:09","points":8}}]},"awayTeam":{"players":[%s]}}}}}</script>`, away)
+		fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameId":%q,"gameStatus":3,"period":1,"gameLabel":"Rising Stars Semifinal","homeTeam":{"players":[{"statistics":{"minutes":"-77:0-7","points":6}},{"statistics":{"minutes":"95:09","points":8}}]},"awayTeam":{"players":[%s]}}}}}</script>`, strings.Split(r.URL.Path, "/")[1], away)
 	}))
 	defer server.Close()
 	for _, tc := range []struct {

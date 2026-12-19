@@ -18,6 +18,10 @@ var site = new(nextjs.Site)
 
 // fetchFeed validates a Next.js feed before decoding it into dest.
 func (s *Scraper) fetchFeed(page, key string, validate func(gjson.Result) error, dest any) error {
+	return s.fetchPage(page, key, validate, nil, dest)
+}
+
+func (s *Scraper) fetchPage(page, key string, validate, validateProps func(gjson.Result) error, dest any) error {
 	if s.initErr != nil {
 		return s.initErr
 	}
@@ -37,6 +41,7 @@ func (s *Scraper) fetchFeed(page, key string, validate func(gjson.Result) error,
 		FetchRetryBackoff: s.FetchRetryBackoff,
 		Retryable:         ErrBoxScoreStatsMissing,
 		RetryWithHTML:     validate != nil,
+		ValidatePageProps: validateProps,
 	}
 	if key == "game" {
 		client.RetryBackoff = boxScoreBackoff
@@ -63,8 +68,12 @@ func boxScoreBackoff(base time.Duration, attempt int) time.Duration {
 
 // fetchBoxScore loads one game and returns a minutes parser for that game and feed.
 func (s *BaseEventDataScraper) fetchBoxScore(page, eventID string, feed sportscrape.Feed, dest any) (gameMinutes, error) {
+	return s.fetchValidatedBoxScore(page, eventID, feed, nil, dest)
+}
+
+func (s *BaseEventDataScraper) fetchValidatedBoxScore(page, eventID string, feed sportscrape.Feed, validateProps func(gjson.Result) error, dest any) (gameMinutes, error) {
 	minutes := gameMinutes{eventID: eventID, feed: feed}
-	err := s.fetchFeed(page, "game", func(game gjson.Result) error {
+	err := s.fetchPage(page, "game", func(game gjson.Result) error {
 		status := game.Get("gameStatus")
 		if status.Type != gjson.Number {
 			return fmt.Errorf("missing or invalid NBA game.gameStatus")
@@ -86,7 +95,7 @@ func (s *BaseEventDataScraper) fetchBoxScore(page, eventID string, feed sportscr
 			}
 		}
 		return validateStats(game, s.BoxScoreType)
-	}, dest)
+	}, validateProps, dest)
 	if errors.Is(err, ErrBoxScoreStatsMissing) {
 		return minutes, fmt.Errorf("%s %s: %w", eventID, feed, err)
 	}

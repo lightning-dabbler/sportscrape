@@ -85,17 +85,12 @@ func (bs *BoxScoreAdvancedScraper) Feed() sportscrape.Feed {
 func (bs *BoxScoreAdvancedScraper) Scrape(matchup model.Matchup) sportscrape.EventDataOutput[model.BoxScoreAdvanced] {
 	start := time.Now().UTC()
 	context := bs.ConstructContext(matchup)
-	url, err := bs.URL(matchup.ShareURL)
-	if err != nil {
-		return sportscrape.EventDataOutput[model.BoxScoreAdvanced]{Error: err, Context: context}
-	}
-	context.URL = url
 	pullTimestamp := time.Now().UTC()
 	pullTimestampParquet := types.TimeToTIMESTAMP_MILLIS(pullTimestamp, true)
 	context.PullTimestamp = pullTimestamp
 	var jsonPayload jsonresponse.BoxScoreAdvancedJSON
 	var data []model.BoxScoreAdvanced
-	minutes, err := bs.fetchBoxScore(url, matchup.EventID, bs.Feed(), &jsonPayload.Props.PageProps.Game)
+	minutes, err := bs.fetchPeriodBoxScore(matchup, &context, bs.Feed(), &jsonPayload.Props.PageProps.Game)
 	if err != nil {
 		return sportscrape.EventDataOutput[model.BoxScoreAdvanced]{Error: err, Context: context}
 	}
