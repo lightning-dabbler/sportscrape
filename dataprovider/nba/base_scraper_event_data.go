@@ -60,6 +60,10 @@ func (beds *BaseEventDataScraper) ConstructContext(matchup model.Matchup) sports
 }
 
 func (beds *BaseEventDataScraper) URL(share_url string) (string, error) {
+	return beds.urlForPeriod(share_url, beds.Period.Period())
+}
+
+func (beds *BaseEventDataScraper) urlForPeriod(share_url, period string) (string, error) {
 	if share_url == "" {
 		return "", fmt.Errorf("share_url should not be empty")
 	}
@@ -74,10 +78,10 @@ func (beds *BaseEventDataScraper) URL(share_url string) (string, error) {
 		queryValues := joinedURL.Query()
 		switch beds.BoxScoreType {
 		case Traditional, Advanced, Misc, Scoring, Usage, FourFactors:
-			queryValues.Add("period", beds.Period.Period())
+			queryValues.Set("period", period)
 		}
 		if beds.BoxScoreType != Live {
-			queryValues.Add("type", beds.BoxScoreType.Type())
+			queryValues.Set("type", beds.BoxScoreType.Type())
 		}
 		joinedURL.RawQuery = queryValues.Encode()
 		urlstr = joinedURL.String()
@@ -128,5 +132,6 @@ func (beds *BaseEventDataScraper) LiveBoxScoreDataAvailable(gameStatus int32) bo
 }
 
 // ErrBoxScoreStatsMissing is returned (wrapped) by box score scrapers when the
-// requested statistics are still unavailable for either team after retries.
+// requested statistics are missing for either team or the overtime range
+// cannot be verified after retries.
 var ErrBoxScoreStatsMissing = errors.New("box score payload is missing player stats")

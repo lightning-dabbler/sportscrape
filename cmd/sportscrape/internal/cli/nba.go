@@ -24,6 +24,7 @@ func CreateNBACmd() *cobra.Command {
 	shared.EmbedTimeoutFlag(cmd)
 	cmd.Flags().Lookup("timeout").Usage = "HTTP timeout per fetch attempt in seconds, including deployment discovery."
 	shared.EmbedFetchRetryFlags(cmd)
+	cmd.Flags().Lookup("fetch-retry-backoff").Usage = "Retry delay in seconds (0 retries immediately). Box scores double this initial delay per retry with ±20% jitter, capped at 60 seconds. Server-provided retry delays take precedence."
 	shared.EmbedDestinationFlag(cmd)
 	shared.EmbedFileFormatFlag(cmd)
 	shared.EmbedParquetFlags(cmd)

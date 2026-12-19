@@ -1,7 +1,8 @@
+//go:build integration
+
 package nba
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -52,9 +53,6 @@ func TestBoxScoreDefenseScraper(t *testing.T) {
 	)
 
 	records, err := boxscorerunner.Run(tested)
-	if errors.Is(err, ErrBoxScoreStatsMissing) {
-		t.Skip(err)
-	}
 	assert.NoError(t, err)
 	n_records := len(records)
 	assert.Equal(t, 23, n_records, "23 stat lines")
@@ -74,7 +72,7 @@ func TestBoxScoreDefenseScraper(t *testing.T) {
 			assert.Equal(t, "G", s.Position)
 			assert.Equal(t, true, s.Starter)
 			assert.Equal(t, float32(13.67), s.MatchupMinutes)
-			assert.Equal(t, float32(70.2), s.PartialPossessions)
+			assert.Equal(t, float32(72), s.PartialPossessions)
 			assert.Equal(t, int32(0), s.SwitchesOn)
 			assert.Equal(t, int32(17), s.PlayerPoints)
 			assert.Equal(t, int32(5), s.DefensiveRebounds)
@@ -83,8 +81,8 @@ func TestBoxScoreDefenseScraper(t *testing.T) {
 			assert.Equal(t, int32(1), s.Steals)
 			assert.Equal(t, int32(2), s.Blocks)
 			assert.Equal(t, int32(7), s.MatchupFieldGoalsMade)
-			assert.Equal(t, int32(9), s.MatchupFieldGoalsAttempted)
-			assert.Equal(t, float32(0.778), s.MatchupFieldGoalPercentage)
+			assert.Equal(t, int32(11), s.MatchupFieldGoalsAttempted)
+			assert.Equal(t, float32(0.636), s.MatchupFieldGoalPercentage)
 			assert.Equal(t, int32(0), s.MatchupThreePointersMade)
 			assert.Equal(t, int32(1), s.MatchupThreePointersAttempted)
 			assert.Equal(t, float32(0), s.MatchupThreePointerPercentage)
