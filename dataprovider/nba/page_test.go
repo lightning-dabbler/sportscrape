@@ -24,19 +24,20 @@ func TestPageStats(t *testing.T) {
 	const ok = `[{"statistics":{"points":0}},{"personId":42}]`
 	const pairs = `[{"matchups":[{"statistics":{"matchupMinutes":"2:00"}}]}]`
 	for _, tc := range []struct {
-		home, away, key string
-		missing         bool
+		home, away string
+		kind       BoxScoreType
+		missing    bool
 	}{
-		{ok, ok, "statistics", false},
-		{ok, `[{"statistics":{}}]`, "statistics", true},
-		{`[{"personId":1}]`, ok, "statistics", true},
-		{"[]", "[]", "statistics", true},
-		{pairs, pairs, "matchups", false},
-		{pairs, `[{"matchups":[]}]`, "matchups", true},
-		{ok, ok, "matchups", true},
+		{ok, ok, Traditional, false},
+		{ok, `[{"statistics":{}}]`, Traditional, true},
+		{`[{"personId":1}]`, ok, Traditional, true},
+		{"[]", "[]", Traditional, true},
+		{pairs, pairs, Matchups, false},
+		{pairs, `[{"matchups":[]}]`, Matchups, true},
+		{ok, ok, Matchups, true},
 	} {
 		game := gjson.Parse(fmt.Sprintf(`{"homeTeam":{"players":%s},"awayTeam":{"players":%s}}`, tc.home, tc.away))
-		err := validateStats(game, tc.key)
+		err := validateStats(game, tc.kind)
 		if tc.missing {
 			require.ErrorIs(t, err, ErrBoxScoreStatsMissing)
 		} else {
@@ -44,7 +45,7 @@ func TestPageStats(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{`{}`, `{"homeTeam":{"players":[]},"awayTeam":{"players":[{"statistics":false}]}}`} {
-		err := validateStats(gjson.Parse(bad), "statistics")
+		err := validateStats(gjson.Parse(bad), Traditional)
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrBoxScoreStatsMissing)
 	}
@@ -62,7 +63,7 @@ func TestLiveBoxScoreJSON(t *testing.T) {
 		if r.URL.RequestURI() != "/game/test/box-score" {
 			t.Errorf("unexpected URL %s", r.URL)
 		}
-		fmt.Fprint(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameId":"test","gameStatus":2,"homeTeam":{"players":[{"personId":42,"statistics":{"points":17,"minutes":"PT11M41.00S","minutesCalculated":"PT12M"}}]}}}}}</script>`)
+		fmt.Fprint(w, boxScorePage(2, `{"personId":42,"statistics":{"points":17,"minutes":"PT11M41.00S","minutesCalculated":"PT12M"}}`, `{"personId":43,"statistics":{"points":0}}`))
 	}))
 	defer server.Close()
 	s := NewBoxScoreLiveScraper(WithBoxScoreLiveTimeout(time.Second))
@@ -71,7 +72,7 @@ func TestLiveBoxScoreJSON(t *testing.T) {
 
 	out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL + "/game/test", EventStatus: 2})
 	require.NoError(t, out.Error)
-	require.Len(t, out.Output, 1)
+	require.Len(t, out.Output, 2)
 	require.EqualValues(t, 17, out.Output[0].Points)
 	require.EqualValues(t, 42, out.Output[0].PlayerID)
 }
@@ -93,7 +94,7 @@ func TestPageRetriesMissingStatistics(t *testing.T) {
 	defer s.Close()
 
 	var payload jsonresponse.BoxScoreAdvancedJSON
-	_, err := s.fetchBoxScore(server.URL, "test", "", "statistics", &payload.Props.PageProps.Game)
+	_, err := s.fetchBoxScore(server.URL, "test", "", &payload.Props.PageProps.Game)
 	require.ErrorIs(t, err, ErrBoxScoreStatsMissing)
 	require.EqualValues(t, 2, calls.Load())
 }
@@ -160,7 +161,7 @@ func BenchmarkBoxScorePage(b *testing.B) {
 					}
 				case "selective":
 					var part []byte
-					if part, err = nextjs.SelectFeed(data, "pageProps.game", func(game gjson.Result) error { return validateStats(game, "statistics") }); err == nil {
+					if part, err = nextjs.SelectFeed(data, "pageProps.game", func(game gjson.Result) error { return validateStats(game, Advanced) }); err == nil {
 						err = json.Unmarshal(part, &payload.Props.PageProps.Game)
 					}
 				}

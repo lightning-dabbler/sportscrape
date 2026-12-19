@@ -31,7 +31,7 @@ func TestWriteNBABoxScores(t *testing.T) {
 		case "/invalid/box-score":
 			away = `{"statistics":{"points":"bad"}}`
 		}
-		fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameStatus":3,"period":1,"gameLabel":"Rising Stars Semifinal","homeTeam":{"players":[{"statistics":{"minutes":"-77:0-7","points":6}},{"statistics":{"minutes":"95:09","points":8}}]},"awayTeam":{"players":[%s]}}}}}</script>`, away)
+		fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameId":%q,"gameStatus":3,"period":1,"gameLabel":"Rising Stars Semifinal","homeTeam":{"players":[{"statistics":{"minutes":"-77:0-7","points":6}},{"statistics":{"minutes":"95:09","points":8}}]},"awayTeam":{"players":[%s]}}}}}</script>`, strings.Split(r.URL.Path, "/")[1], away)
 	}))
 	defer server.Close()
 	for _, tc := range []struct {
@@ -40,9 +40,10 @@ func TestWriteNBABoxScores(t *testing.T) {
 		period  nba.Period
 		failure string
 	}{
-		{"partial", []string{"valid", "missing"}, nba.Full, ""},
-		{"all skipped", []string{"missing"}, nba.Full, ""},
-		{"skipped and failed", []string{"missing", "failed"}, nba.Full, "503"},
+		{"valid", []string{"valid"}, nba.Full, ""},
+		{"partial", []string{"valid", "missing"}, nba.Full, "awayTeam"},
+		{"missing", []string{"missing"}, nba.Full, "awayTeam"},
+		{"missing and failed", []string{"missing", "failed"}, nba.Full, "503"},
 		{"service", []string{"valid", "failed"}, nba.Full, "503"},
 		{"decode", []string{"valid", "invalid"}, nba.Full, "decode"},
 		{"regulation", []string{"missing"}, nba.AllOT, ""},
@@ -61,7 +62,7 @@ func TestWriteNBABoxScores(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			if tc.name != "partial" {
+			if tc.name != "valid" {
 				require.NoFileExists(t, e.OutputPath)
 				return
 			}

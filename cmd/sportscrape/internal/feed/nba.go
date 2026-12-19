@@ -172,23 +172,13 @@ func (e *NBAExtractor) scrapeLiveBoxScore(ctx context.Context) error {
 	scraper := nba.NewBoxScoreLiveScraper(nba.WithBoxScoreLiveTimeout(e.Timeout))
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
-	records, err := runner.NewEventDataRunner(
-		runner.EventDataRunnerConfig[model.Matchup, model.BoxScoreLive]{
-			Concurrency: e.Concurrency,
-			Scraper:     scraper,
-		},
-	).Run(matchups)
-	if err != nil {
-		return err
-	}
-	return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, records, e.ParquetOptions...)
+	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
-// writeNBABoxScores exports completed games and skips only those missing team statistics.
+// writeNBABoxScores exports only after every eligible game succeeds.
 func writeNBABoxScores[E any](ctx context.Context, e *NBAExtractor, matchups []model.Matchup, source scraper.EventDataScraper[model.Matchup, E]) error {
 	records, err := runner.NewEventDataRunner(runner.EventDataRunnerConfig[model.Matchup, E]{
 		Concurrency: e.Concurrency,
-		SkipErrors:  []error{nba.ErrBoxScoreStatsMissing},
 		Scraper:     source,
 	}).Run(matchups)
 	if err != nil {

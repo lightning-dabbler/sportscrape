@@ -1,7 +1,8 @@
+//go:build integration
+
 package nba
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -52,9 +53,6 @@ func TestBoxScoreMatchupsScraper(t *testing.T) {
 	)
 
 	records, err := boxscorerunner.Run(tested)
-	if errors.Is(err, ErrBoxScoreStatsMissing) {
-		t.Skip(err)
-	}
 	assert.NoError(t, err)
 	n_records := len(records)
 	assert.Equal(t, 211, n_records, "211 stat lines")

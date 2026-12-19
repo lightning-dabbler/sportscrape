@@ -49,7 +49,7 @@ func (s *Client) fetchPageData(ctx context.Context, page, key string, validate f
 		endpoint.RawPath = ""
 		body, err := s.getPage(ctx, endpoint.String(), true)
 		if err == nil {
-			return SelectFeed(body, "pageProps."+key, validate)
+			return s.selectFeed(body, "pageProps", key, validate)
 		}
 		var response *pageError
 		if !errors.As(err, &response) || response.status != http.StatusNotFound {
@@ -66,11 +66,20 @@ func (s *Client) fetchHTML(ctx context.Context, page, key string, validate func(
 	if err != nil {
 		return nil, err
 	}
-	data, err := SelectFeed(body, "props.pageProps."+key, validate)
+	data, err := s.selectFeed(body, "props.pageProps", key, validate)
 	if err != nil && !errors.Is(err, s.Retryable) {
 		return nil, err
 	}
 	// A slow request must not overwrite a newer deployment discovered by another worker.
 	s.Site.current.CompareAndSwap(id, discover(body))
 	return data, err
+}
+
+func (s *Client) selectFeed(body []byte, path, key string, validate func(gjson.Result) error) ([]byte, error) {
+	if s.ValidatePageProps != nil {
+		if err := s.ValidatePageProps(gjson.GetBytes(body, path)); err != nil {
+			return nil, err
+		}
+	}
+	return SelectFeed(body, path+"."+key, validate)
 }

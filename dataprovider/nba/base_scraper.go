@@ -27,7 +27,8 @@ type Scraper struct {
 	// FetchAttempts is the maximum number of attempts, including the first.
 	// <= 0 falls back to DefaultFetchAttempts.
 	FetchAttempts int
-	// FetchRetryBackoff is the delay between retry attempts.
+	// FetchRetryBackoff sets the delay between retries. Box scores use it as
+	// the initial delay with exponential backoff and jitter, capped at one minute.
 	// <= 0 retries without a delay.
 	FetchRetryBackoff time.Duration
 	client            *http.Client

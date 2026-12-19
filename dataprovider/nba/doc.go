@@ -17,16 +17,17 @@
 // of this package.
 //
 // GJSON selects gameCardFeed, game or playByPlay from pageProps before typed
-// decoding. For eligible final games, each
-// team needs at least one player with statistics for the requested feed.
-// Individual players may have no statistics. After a missing-stats response,
-// the last configured retry reads embedded HTML data for the same query.
-// If the data is still unavailable, Scrape returns [ErrBoxScoreStatsMissing].
+// decoding. For eligible final games and in-progress live box scores, each
+// team needs at least one player with a statistic defined by the requested
+// feed’s response model. Minutes alone are insufficient. Zero is valid,
+// and individual players may have no statistics.
+// After a missing-stats response, the last configured retry reads embedded
+// HTML data for the same query.
 //
-// The CLI configures runner.EventDataRunnerConfig.SkipErrors to omit those
-// games from historical box score exports. If all games are skipped or
-// ineligible, the command succeeds without writing a file. Other errors
-// remain fatal. Library runners are strict by default.
+// If either team still lacks statistics after retries, Scrape returns
+// [ErrBoxScoreStatsMissing] and the CLI fails without exporting partial data.
+// Ineligible games, including regulation games requested for AllOT, return
+// no rows and no error.
 //
 // Box scores preserve bare numeric minute strings as minutes and log a
 // warning. Parsed durations have no upper limit. Unparseable durations
@@ -41,9 +42,11 @@
 //
 // Timeout covers all HTTP requests in one attempt, including deployment
 // discovery. Each retry gets a new deadline. FetchAttempts includes the first
-// attempt. Network errors, HTTP 5xx and HTTP 429 are retried. A positive
-// Retry-After delay on a 429 takes precedence over FetchRetryBackoff. Waiting
-// between attempts is outside the attempt deadline.
+// attempt. Network errors, HTTP 5xx and HTTP 429 are retried. Box score
+// delays start at FetchRetryBackoff, double per retry and vary by ±20%,
+// capped at one minute. Other feeds use a fixed delay. Zero retries immediately.
+// A positive Retry-After on 429 or on a box score 5xx takes precedence.
+// Waiting between attempts is outside the attempt deadline.
 //
 // # Event data
 //
@@ -51,4 +54,16 @@
 // type parameter for traditional, advanced, misc, scoring, usage, fourfactors,
 // tracking, hustle, defense and matchups. The first six support All, Q1–Q4,
 // 1stHalf, 2ndHalf and AllOT. Play-by-play uses /play-by-play?period=All.
+//
+// [AllOT] requests OT1 for a single overtime and AllOT for multiple
+// overtimes. Final regulation games produce no rows. If EventStatusText
+// is missing or unrecognized, the first response determines whether an
+// additional OT1 request is needed. The corrected URL gets its own retry
+// budget. EventDataContext.URL records the final page requested. For a
+// known regulation game skipped without a request, it records Matchup.ShareURL.
+//
+// NBA.com can return full-game numbers for an unsupported period. Before
+// accepting overtime stats, the scraper checks the game, resource and
+// period range in boxscoreParams.initialBoxscoreCacheKey. A missing or
+// incorrect range is retried and fails the export if it persists.
 package nba
