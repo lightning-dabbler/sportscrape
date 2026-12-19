@@ -59,7 +59,8 @@
 // overtimes. Final regulation games produce no rows. If EventStatusText
 // is missing or unrecognized, the first response determines whether an
 // additional OT1 request is needed. The corrected URL gets its own retry
-// budget. EventDataContext.URL records the final page requested.
+// budget. EventDataContext.URL records the final page requested. For a
+// known regulation game skipped without a request, it records Matchup.ShareURL.
 //
 // NBA.com can return full-game numbers for an unsupported period. Before
 // accepting overtime stats, the scraper checks the game, resource and

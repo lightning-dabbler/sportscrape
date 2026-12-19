@@ -44,6 +44,7 @@ func (s *BaseEventDataScraper) fetchPeriodBoxScore(m model.Matchup, ctx *sportsc
 	}
 	expected := finalPeriod(m.EventStatusText)
 	if expected == 4 {
+		ctx.URL = m.ShareURL
 		return gameMinutes{}, nil
 	}
 	for {

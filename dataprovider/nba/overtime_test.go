@@ -71,9 +71,12 @@ func TestOvertimeSelection(t *testing.T) {
 					mu.Lock()
 					defer mu.Unlock()
 					require.Equal(t, tc.query, strings.Join(queries, ","))
-					if len(queries) > 0 {
-						require.Contains(t, ctx.URL, "period="+queries[len(queries)-1]+"&")
+					if tc.status == "Final" {
+						require.Empty(t, queries)
+						require.Equal(t, m.ShareURL, ctx.URL)
+						return
 					}
+					require.Contains(t, ctx.URL, "period="+queries[len(queries)-1]+"&")
 				})
 			}
 		})
