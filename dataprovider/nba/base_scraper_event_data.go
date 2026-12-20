@@ -135,3 +135,6 @@ func (beds *BaseEventDataScraper) LiveBoxScoreDataAvailable(gameStatus int32) bo
 // requested statistics are missing for either team or the overtime range
 // cannot be verified after retries.
 var ErrBoxScoreStatsMissing = errors.New("box score payload is missing player stats")
+
+// ErrBoxScoreStatsUnavailable identifies a confirmed gap in NBA.com coverage.
+var ErrBoxScoreStatsUnavailable = errors.New("box score statistics unavailable")

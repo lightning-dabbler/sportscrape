@@ -80,3 +80,45 @@ func TestWriteNBABoxScores(t *testing.T) {
 		})
 	}
 }
+
+func TestWriteTrackingCoverage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := strings.Split(r.URL.Path, "/")[1]
+		key := fmt.Sprintf(`{"gameId":%q,"resource":"tracking"}`, id)
+		flag, touches := 1, 0
+		switch id {
+		case "gap":
+			flag = 0
+		case "valid":
+			touches = 5
+		}
+		fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":%q,"gameStatus":3,"ptAvailable":%d,"homeTeam":{"players":[{"personId":1,"statistics":{"touches":%d}}]},"awayTeam":{"players":[{"personId":2,"statistics":{"touches":%d}}]}}}}}</script>`, key, id, flag, touches, touches)
+	}))
+	defer server.Close()
+	for _, id := range []string{"gap", "missing"} {
+		t.Run(id, func(t *testing.T) {
+			e := &NBAExtractor{OutputPath: filepath.Join(t.TempDir(), "tracking.jsonl"), Format: "jsonl", Concurrency: 2}
+			s := nba.NewBoxScoreTrackingScraper(nba.WithBoxScoreTrackingTimeout(time.Second))
+			err := writeNBABoxScores(t.Context(), e, []model.Matchup{
+				{EventID: "valid", ShareURL: server.URL + "/valid"},
+				{EventID: id, ShareURL: server.URL + "/" + id},
+			}, s)
+			if id == "missing" {
+				require.ErrorIs(t, err, nba.ErrBoxScoreStatsMissing)
+				require.NoFileExists(t, e.OutputPath)
+				return
+			}
+			require.NoError(t, err)
+			data, err := os.ReadFile(e.OutputPath)
+			require.NoError(t, err)
+			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+			require.Len(t, lines, 2)
+			for _, line := range lines {
+				var row model.BoxScoreTracking
+				require.NoError(t, json.Unmarshal([]byte(line), &row))
+				require.Equal(t, "valid", row.EventID)
+				require.Positive(t, row.Touches)
+			}
+		})
+	}
+}
