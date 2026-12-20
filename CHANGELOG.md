@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.14.0] - 2026-12-20
 ### Changed
 - Library callers using `EventDataRunnerConfig.SkipErrors` with only `nba.ErrBoxScoreStatsMissing` will now receive an error for confirmed NBA coverage gaps. Use `nba.ErrBoxScoreStatsUnavailable` alone to match the CLI, or list both errors to skip unresolved missing statistics as well.
 
