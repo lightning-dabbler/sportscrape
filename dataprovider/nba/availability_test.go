@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 func boxScorePage(status int, home, away string) string {
@@ -39,6 +41,9 @@ func TestBoxScoreAvailability(t *testing.T) {
 				status = 2
 			}
 			player := fmt.Sprintf(`{"statistics":{"%s":0}}`, tc.field)
+			if tc.kind == Tracking {
+				player = `{"statistics":{"speed":4}}`
+			}
 			if tc.kind == Matchups {
 				player = `{"matchups":[` + player + `]}`
 			}
@@ -63,7 +68,7 @@ func TestBoxScoreAvailability(t *testing.T) {
 			defer s.Close()
 			fetch := func() error {
 				var game map[string]any
-				_, err := s.fetchBoxScore(server.URL, "test", "fixture", &game)
+				_, err := s.fetchBoxScore(server.URL, model.Matchup{EventID: "test"}, "fixture", &game)
 				return err
 			}
 			require.NoError(t, fetch())
@@ -124,4 +129,138 @@ func TestIneligibleLiveGame(t *testing.T) {
 	out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL})
 	require.NoError(t, out.Error)
 	require.Empty(t, out.Output)
+}
+
+func coveragePage(resource, flags, home, away string) string {
+	key := fmt.Sprintf(`{"gameId":"test","resource":%q}`, resource)
+	return fmt.Sprintf(`<script id="__NEXT_DATA__">{"props":{"pageProps":{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":"test","gameStatus":3,%s"homeTeam":{"players":[%s]},"awayTeam":{"players":[%s]}}}}}</script>`, key, flags, home, away)
+}
+
+func TestCoverageEvidence(t *testing.T) {
+	const zero = `{"personId":1,"statistics":{"speed":0,"assists":6,"fieldGoalPercentage":0.4,"minutes":"12:00","minutesCalculated":"12"}}`
+	const real = `{"personId":2,"statistics":{"touches":1}}`
+	const placeholder = `{"personId":0,"statistics":{"deflections":0}}`
+	const hustle = `{"personId":1,"statistics":{"deflections":3}}`
+	const defense = `{"personId":1,"statistics":{"partialPossessions":2}}`
+	const pair = `{"personId":1,"matchups":[{"personId":2,"statistics":{"partialPossessions":1}}]}`
+	const pt = `"ptAvailable":0,`
+	const hs = `"hustleStatus":0,`
+	missing, gap := ErrBoxScoreStatsMissing, ErrBoxScoreStatsUnavailable
+	for _, tc := range []struct {
+		name                      string
+		kind                      BoxScoreType
+		flags, season, home, away string
+		want                      error
+	}{
+		{"tracking gap", Tracking, pt, "", zero, zero, gap},
+		{"tracking unexplained", Tracking, "", "", zero, zero, missing},
+		{"tracking available", Tracking, `"ptAvailable":1,`, "", zero, zero, missing},
+		{"string flag", Tracking, `"ptAvailable":"0",`, "", zero, zero, missing},
+		{"null flag", Tracking, `"ptAvailable":null,`, "", zero, zero, missing},
+		{"boolean flag", Tracking, `"ptAvailable":false,`, "", zero, zero, missing},
+		{"fraction flag", Tracking, `"ptAvailable":0.1,`, "", zero, zero, missing},
+		{"individual zeros", Tracking, "", "", zero + "," + real, real, nil},
+		{"tracking contradiction", Tracking, pt, "", real, real, missing},
+		{"one team", Tracking, pt, "", real, zero, missing},
+		{"hustle gap", Hustle, hs, "", placeholder, placeholder, gap},
+		{"empty hustle", Hustle, hs, "", "", "", gap},
+		{"hustle contradiction", Hustle, hs, "", hustle, hustle, missing},
+		{"mixed", Hustle, hs, "", placeholder + "," + hustle, hustle, missing},
+		{"split placeholders", Hustle, hs, "", placeholder, hustle, missing},
+		{"placeholder opponent", Matchups, pt, "", `{"matchups":[{"personId":0}]}`, "", missing},
+		{"placeholder alone", Hustle, "", "", placeholder, placeholder, missing},
+		{"defense gap", Defense, pt, "", "", "", gap},
+		{"matchups gap", Matchups, pt, "", "", "", gap},
+		{"early defense", Defense, "", "2016-17", "", "", gap},
+		{"early matchups", Matchups, "", "1999-00", "", "", gap},
+		{"boundary", Defense, "", "2017-18", "", "", missing},
+		{"unknown season", Matchups, "", "", "", "", missing},
+		{"invalid season", Defense, "", "2016-18", "", "", missing},
+		{"partial early", Matchups, "", "2015-16", pair, "", missing},
+		{"real early", Defense, pt, "2016-17", defense, defense, nil},
+		{"real matchups", Matchups, pt, "", pair, pair, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			game := gjson.Parse(fmt.Sprintf(`{%s"homeTeam":{"players":[%s]},"awayTeam":{"players":[%s]}}`, tc.flags, tc.home, tc.away))
+			require.ErrorIs(t, validateStats(game, tc.kind, tc.season), tc.want)
+		})
+	}
+}
+
+func TestConfirmedGapSkipsImmediately(t *testing.T) {
+	isolatedSite(t)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		fmt.Fprint(w, coveragePage("tracking", `"ptAvailable":0,`, "", ""))
+	}))
+	defer server.Close()
+	s := NewBoxScoreTrackingScraper(WithBoxScoreTrackingTimeout(time.Second))
+	s.Init()
+	defer s.Close()
+	out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL})
+	require.ErrorIs(t, out.Error, ErrBoxScoreStatsUnavailable)
+	require.ErrorContains(t, out.Error, "test nba tracking box score")
+	require.Empty(t, out.Output)
+	require.EqualValues(t, 1, calls.Load())
+}
+
+func TestTrackingGapValidation(t *testing.T) {
+	const pt = `"ptAvailable":0,`
+	gap := coveragePage("tracking", pt, "", "")
+	for name, page := range map[string]string{
+		"wrong resource":  coveragePage("traditional", pt, "", ""),
+		"wrong game":      strings.Replace(gap, `"gameId":"test"`, `"gameId":"other"`, 1),
+		"wrong key":       strings.Replace(gap, "test", "other", 1),
+		"no key":          strings.Replace(gap, "initialBoxscoreCacheKey", "absent", 1),
+		"invalid players": strings.Replace(gap, "[]", "null", 1),
+		"invalid player":  coveragePage("tracking", pt, "null", ""),
+		"invalid metric":  coveragePage("tracking", pt, `{"statistics":{"speed":"bad"}}`, ""),
+		"invalid JSON":    strings.Replace(gap, pt, pt+",", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			isolatedSite(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, page) }))
+			defer server.Close()
+			s := NewBoxScoreTrackingScraper(WithBoxScoreTrackingTimeout(time.Second))
+			s.Init()
+			defer s.Close()
+			out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL})
+			require.Error(t, out.Error)
+			require.NotErrorIs(t, out.Error, ErrBoxScoreStatsUnavailable)
+			require.Empty(t, out.Output)
+		})
+	}
+}
+
+func TestTrackingContradictionRecovers(t *testing.T) {
+	isolatedSite(t)
+	const player = `{"personId":1,"statistics":{"touches":12}}`
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flag := 0
+		if calls.Add(1) == 2 {
+			flag = 1
+		}
+		fmt.Fprint(w, coveragePage("tracking", fmt.Sprintf(`"ptAvailable":%d,`, flag), player, player))
+	}))
+	defer server.Close()
+	s := NewBoxScoreTrackingScraper(WithBoxScoreTrackingTimeout(time.Second))
+	s.Init()
+	defer s.Close()
+	out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL})
+	require.NoError(t, out.Error)
+	require.Len(t, out.Output, 2)
+	require.EqualValues(t, 2, calls.Load())
+}
+
+// Coverage needs only the game and resource. Overtime also requires a
+// serialized period range, even when those identifiers match.
+func TestCacheKeyRequirements(t *testing.T) {
+	const key = `{"gameId":"test","resource":"tracking","rangePeriod":42}`
+	props := gjson.Parse(fmt.Sprintf(`{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":"test","gameStatus":3,"period":6,"ptAvailable":0,"homeTeam":{"players":[]},"awayTeam":{"players":[]}}}`, key))
+	var game map[string]any
+	err := validateCoverage(props.Get("game"), props, model.Matchup{EventID: "test"}, Tracking, &game)
+	require.ErrorIs(t, err, ErrBoxScoreStatsUnavailable)
+	require.ErrorIs(t, validateOvertime(props, "test", "tracking", 6), ErrBoxScoreStatsMissing)
 }

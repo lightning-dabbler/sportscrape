@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-20
+### Changed
+- Library callers using `EventDataRunnerConfig.SkipErrors` with only `nba.ErrBoxScoreStatsMissing` will now receive an error for confirmed NBA coverage gaps. Use `nba.ErrBoxScoreStatsUnavailable` alone to match the CLI, or list both errors to skip unresolved missing statistics as well (#183)
+
+### Fixed
+- **Reprocess historical NBA tracking and hustle exports.** During coverage gaps, earlier versions could export zero-filled tracking metrics or hustle placeholder rows with player ID zero. Individual players can legitimately have zero tracking metrics, so filtering out all such rows can remove valid data (#183)
+- NBA box score exports warn and skip confirmed coverage gaps. Library callers receive `ErrBoxScoreStatsUnavailable` immediately when both teams lack statistics and NBA.com marks tracking, matchups, defense or hustle unavailable. The observed start of matchup and defense coverage in 2017–18 also explains gaps in valid earlier seasons (#183)
+- NBA tracking requires a nonzero tracking metric on each team. Minutes, assists and field goal percentage alone are insufficient. Zero-ID placeholders cannot establish player statistics. Mixed placeholders, contradictory tracking or hustle flags and unexplained missing data still trigger retries with a final HTML fallback and fail the export with `ErrBoxScoreStatsMissing` if unresolved (#183)
+
 ## [1.13.0] - 2026-12-19
 ### Fixed
 - NBA overtime box scores now request OT1 for single overtime and AllOT for multiple overtimes. All six period-based feeds validate the returned game, feed and overtime range. Reprocess previous single-overtime exports because they may contain full-game statistics (#181)

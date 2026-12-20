@@ -175,11 +175,12 @@ func (e *NBAExtractor) scrapeLiveBoxScore(ctx context.Context) error {
 	return writeNBABoxScores(ctx, e, matchups, scraper)
 }
 
-// writeNBABoxScores exports only after every eligible game succeeds.
+// writeNBABoxScores omits confirmed coverage gaps and fails on all other errors.
 func writeNBABoxScores[E any](ctx context.Context, e *NBAExtractor, matchups []model.Matchup, source scraper.EventDataScraper[model.Matchup, E]) error {
 	records, err := runner.NewEventDataRunner(runner.EventDataRunnerConfig[model.Matchup, E]{
 		Concurrency: e.Concurrency,
 		Scraper:     source,
+		SkipErrors:  []error{nba.ErrBoxScoreStatsUnavailable},
 	}).Run(matchups)
 	if err != nil {
 		return err
