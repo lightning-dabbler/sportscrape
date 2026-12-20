@@ -3,7 +3,6 @@
 package nba
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -28,20 +27,31 @@ func TestNBABoxScoreCoverage(t *testing.T) {
 func checkCoverage[T any](t *testing.T, s scraper.EventDataScraper[model.Matchup, T], kind BoxScoreType, check func(T) (bool, bool)) {
 	s.Init()
 	defer s.Close()
-	for _, tc := range []struct {
-		id, season string
-		gaps       []BoxScoreType
+	cases := map[BoxScoreType][]struct {
+		id, season  string
+		unavailable bool
 	}{
-		{"0022300383", "2023-24", []BoxScoreType{Matchups, Defense, Tracking}},
-		{"0021900669", "2019-20", []BoxScoreType{Matchups, Defense, Tracking}},
-		{"0021500001", "2015-16", []BoxScoreType{Matchups, Defense, Hustle}},
-		{"0041600405", "2016-17", []BoxScoreType{Matchups, Defense}},
-		{"0021700001", "2017-18", nil},
-		{"0022300650", "2023-24", nil},
-	} {
+		Matchups: {
+			{"0021900669", "2019-20", true},
+			{"0021700001", "2017-18", false},
+		},
+		Defense: {
+			{"0041600405", "2016-17", true},
+			{"0022300650", "2023-24", false},
+		},
+		Tracking: {
+			{"0022300383", "2023-24", true},
+			{"0022300650", "2023-24", false},
+		},
+		Hustle: {
+			{"0021500001", "2015-16", true},
+			{"0022300650", "2023-24", false},
+		},
+	}
+	for _, tc := range cases[kind] {
 		t.Run(kind.Type()+"/"+tc.id, func(t *testing.T) {
 			out := s.Scrape(model.Matchup{EventID: tc.id, SeasonYear: tc.season, EventStatus: 3, ShareURL: "https://www.nba.com/game/" + tc.id})
-			if slices.Contains(tc.gaps, kind) {
+			if tc.unavailable {
 				require.ErrorIs(t, out.Error, ErrBoxScoreStatsUnavailable)
 				require.Empty(t, out.Output)
 				return
