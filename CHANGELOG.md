@@ -6,7 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Library callers using `EventDataRunnerConfig.SkipErrors` with only `nba.ErrBoxScoreStatsMissing` will now receive an error for confirmed NBA coverage gaps. Use `nba.ErrBoxScoreStatsUnavailable` alone to match the CLI, or list both errors to skip unresolved missing statistics as well.
+
 ### Fixed
+- **Reprocess historical NBA tracking and hustle exports.** During coverage gaps, earlier versions could export zero-filled tracking metrics or hustle placeholder rows with player ID zero. Individual players can legitimately have zero tracking metrics, so filtering out all such rows can remove valid data.
 - NBA box score exports warn and skip confirmed coverage gaps. Library callers receive `ErrBoxScoreStatsUnavailable` immediately when both teams lack statistics and NBA.com marks tracking, matchups, defense or hustle unavailable. The observed start of matchup and defense coverage in 2017–18 also explains gaps in valid earlier seasons.
 - NBA tracking requires a nonzero tracking metric on each team. Minutes, assists and field goal percentage alone are insufficient. Zero-ID placeholders cannot establish player statistics. Mixed placeholders, contradictory tracking or hustle flags and unexplained missing data still trigger retries with a final HTML fallback and fail the export with `ErrBoxScoreStatsMissing` if unresolved.
 
