@@ -19,15 +19,42 @@
 // GJSON selects gameCardFeed, game or playByPlay from pageProps before typed
 // decoding. For eligible final games and in-progress live box scores, each
 // team needs at least one player with a statistic defined by the requested
-// feed’s response model. Minutes alone are insufficient. Zero is valid,
-// and individual players may have no statistics.
-// After a missing-stats response, the last configured retry reads embedded
-// HTML data for the same query.
+// feed’s response model. Minutes alone are insufficient. Individual players
+// may have zero or missing statistics. Tracking requires a nonzero tracking
+// metric per team, excluding assists and field goal percentage. Players with
+// an explicit numeric personId of zero are placeholders. Mixing them with
+// real players triggers a retry.
+//
+// When neither team has genuine requested statistics, a numeric ptAvailable
+// of zero confirms a gap for tracking, matchups and defense. Hustle uses
+// numeric hustleStatus of zero instead. NBA.com matchup and defense coverage
+// has been observed to start in 2017-18, so a valid earlier Matchup.SeasonYear
+// also confirms a gap for those two feeds. Genuine two-sided matchup and
+// defense data remain usable even for earlier seasons or ptAvailable zero.
+//
+// When constructing a matchup manually, set Matchup.SeasonYear (for
+// example, "2016-17") to enable the historical coverage check. If the season
+// is missing or invalid, only ptAvailable zero can confirm a matchup or
+// defense gap. The scraper does not infer a season from the game ID.
+//
+// A confirmed gap requires a valid response matching the game and resource.
+// Scrape immediately returns [ErrBoxScoreStatsUnavailable] with no rows.
+// The CLI warns for each confirmed gap and skips that game. If it skips
+// every game, the command succeeds without writing an output file.
+//
+// Unexplained missing statistics, one-sided data and tracking or hustle
+// data contradicting a zero flag trigger retries. The last retry reads
+// embedded HTML for the same query.
 //
 // If either team still lacks statistics after retries, Scrape returns
 // [ErrBoxScoreStatsMissing] and the CLI fails without exporting partial data.
 // Ineligible games, including regulation games requested for AllOT, return
 // no rows and no error.
+//
+// To match the CLI, set EventDataRunnerConfig.SkipErrors to
+// []error{nba.ErrBoxScoreStatsUnavailable}. A rule that lists only
+// [ErrBoxScoreStatsMissing] no longer skips confirmed gaps. List both
+// errors only if you also want to omit games with unresolved missing data.
 //
 // Box scores preserve bare numeric minute strings as minutes and log a
 // warning. Parsed durations have no upper limit. Unparseable durations

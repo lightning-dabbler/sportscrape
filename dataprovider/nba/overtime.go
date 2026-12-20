@@ -40,7 +40,7 @@ func (s *BaseEventDataScraper) fetchPeriodBoxScore(m model.Matchup, ctx *sportsc
 			return gameMinutes{}, err
 		}
 		ctx.URL = page
-		return s.fetchBoxScore(page, m.EventID, feed, dest)
+		return s.fetchBoxScore(page, m, feed, dest)
 	}
 	expected := finalPeriod(m.EventStatusText)
 	if expected == 4 {
@@ -57,9 +57,7 @@ func (s *BaseEventDataScraper) fetchPeriodBoxScore(m model.Matchup, ctx *sportsc
 			return gameMinutes{}, err
 		}
 		ctx.URL = page
-		minutes, err := s.fetchValidatedBoxScore(page, m.EventID, feed, func(props gjson.Result) error {
-			return validateOvertime(props, m.EventID, s.BoxScoreType.Type(), expected)
-		}, dest)
+		minutes, err := s.fetchBoxScoreForPeriod(page, m, feed, expected, dest)
 		if errors.Is(err, errSingleOvertime) {
 			// The initial request discovered the period count. Start a fresh
 			// retry budget for the correct URL, even with FetchAttempts=1.
@@ -93,16 +91,12 @@ func validateOvertime(props gjson.Result, eventID, resource string, expected int
 	}
 
 	// Both the cache key and its rangePeriod field contain serialized JSON.
-	var key struct {
-		GameID      string
-		Resource    string
-		RangePeriod string
-	}
+	key, err := decodeCacheKey(props)
+	var periodJSON string
 	var span struct {
 		RangeType, StartPeriod, EndPeriod int64
 	}
-	raw := props.Get("boxscoreParams.initialBoxscoreCacheKey").Str
-	if json.Unmarshal([]byte(raw), &key) != nil || json.Unmarshal([]byte(key.RangePeriod), &span) != nil {
+	if err != nil || key == nil || json.Unmarshal(key.RangePeriod, &periodJSON) != nil || json.Unmarshal([]byte(periodJSON), &span) != nil {
 		return fmt.Errorf("%w: missing or malformed overtime range metadata", ErrBoxScoreStatsMissing)
 	}
 	if key.GameID != id || key.Resource != resource || span.RangeType != 1 || span.StartPeriod != 5 || span.EndPeriod != period.Int() {
