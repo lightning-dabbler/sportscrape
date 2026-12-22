@@ -56,8 +56,7 @@ func TestCacheKeyRequirements(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			key := fmt.Sprintf(`{"gameId":"test","resource":"tracking","rangePeriod":%s}`, span)
 			props := gjson.Parse(fmt.Sprintf(`{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":"test","gameStatus":3,"ptAvailable":0,"homeTeam":{"players":[]},"awayTeam":{"players":[]}}}`, key))
-			var game map[string]any
-			require.ErrorIs(t, s.validateBoxScore(props, model.Matchup{EventID: "test"}, 0, &game), ErrBoxScoreStatsMissing)
+			require.ErrorIs(t, s.validateBoxScore(props, model.Matchup{EventID: "test"}, 0), ErrBoxScoreStatsMissing)
 		})
 	}
 }

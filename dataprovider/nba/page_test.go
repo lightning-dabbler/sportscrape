@@ -37,7 +37,7 @@ func TestPageStats(t *testing.T) {
 		{ok, ok, Matchups, true},
 	} {
 		game := gjson.Parse(fmt.Sprintf(`{"homeTeam":{"players":%s},"awayTeam":{"players":%s}}`, tc.home, tc.away))
-		err := validateStats(game, tc.kind, "")
+		err := validateAvailability(game, tc.kind, "")
 		if tc.missing {
 			require.ErrorIs(t, err, ErrBoxScoreStatsMissing)
 		} else {
@@ -45,7 +45,7 @@ func TestPageStats(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{`{}`, `{"homeTeam":{"players":[]},"awayTeam":{"players":[{"statistics":false}]}}`} {
-		err := validateStats(gjson.Parse(bad), Traditional, "")
+		err := validateAvailability(gjson.Parse(bad), Traditional, "")
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrBoxScoreStatsMissing)
 	}
@@ -161,7 +161,7 @@ func BenchmarkBoxScorePage(b *testing.B) {
 					}
 				case "selective":
 					var part []byte
-					if part, err = nextjs.SelectFeed(data, "pageProps.game", func(game gjson.Result) error { return validateStats(game, Advanced, "") }); err == nil {
+					if part, err = nextjs.SelectFeed(data, "pageProps.game", func(game gjson.Result) error { return validateAvailability(game, Advanced, "") }); err == nil {
 						err = json.Unmarshal(part, &payload.Props.PageProps.Game)
 					}
 				}

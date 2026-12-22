@@ -52,16 +52,25 @@ func TestReportedTraditionalOnlyGames(t *testing.T) {
 				fmt.Fprint(w, overtimeHTML(tc.props))
 			}))
 			defer server.Close()
-			s := BaseEventDataScraper{FeedType: BoxScore, BoxScoreType: tc.kind, Period: Full}
-			s.Timeout = time.Second
-			s.Init()
-			defer s.Close()
 			m := model.Matchup{EventID: tc.id, ShareURL: server.URL}
-			ctx := s.ConstructContext(m)
-			var game map[string]any
-			_, err := s.fetchPeriodBoxScore(m, &ctx, "fixture", &game)
-			require.ErrorIs(t, err, ErrBoxScoreStatsUnavailable)
-			require.Empty(t, game)
+			switch tc.kind {
+			case Usage:
+				s := NewBoxScoreUsageScraper(WithBoxScoreUsageTimeout(time.Second), WithBoxScoreUsagePeriod(Full))
+				s.Init()
+				defer s.Close()
+				out := s.Scrape(m)
+				require.ErrorIs(t, out.Error, ErrBoxScoreStatsUnavailable)
+				require.Empty(t, out.Output)
+			case Defense:
+				s := NewBoxScoreDefenseScraper(WithBoxScoreDefenseTimeout(time.Second))
+				s.Init()
+				defer s.Close()
+				out := s.Scrape(m)
+				require.ErrorIs(t, out.Error, ErrBoxScoreStatsUnavailable)
+				require.Empty(t, out.Output)
+			default:
+				t.Fatalf("unsupported fixture feed %v", tc.kind)
+			}
 			require.EqualValues(t, 1, calls.Load())
 		})
 	}

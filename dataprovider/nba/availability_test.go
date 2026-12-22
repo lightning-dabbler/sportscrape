@@ -184,7 +184,7 @@ func TestCoverageEvidence(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			game := gjson.Parse(fmt.Sprintf(`{%s"homeTeam":{"players":[%s]},"awayTeam":{"players":[%s]}}`, tc.flags, tc.home, tc.away))
-			require.ErrorIs(t, validateStats(game, tc.kind, tc.season), tc.want)
+			require.ErrorIs(t, validateAvailability(game, tc.kind, tc.season), tc.want)
 		})
 	}
 }
@@ -281,4 +281,30 @@ func TestTrackingContradictionRecovers(t *testing.T) {
 	require.NoError(t, out.Error)
 	require.Len(t, out.Output, 2)
 	require.EqualValues(t, 2, calls.Load())
+}
+
+// TestCoverageGapVerification exercises both skip sources through the typed decoder.
+func TestCoverageGapVerification(t *testing.T) {
+	for name, key := range map[string]string{
+		"traditional fallback": "null",
+		"tracking unavailable": fmt.Sprintf("%q", testCacheKey("tracking", 0, 0, 0)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			isolatedSite(t)
+			const game = `{"gameId":"test","gameStatus":3,"whStatus":0,"ptAvailable":0,
+     "homeTeam":{"teamId":"bad","players":[]},"awayTeam":{"players":[]}}`
+			props := fmt.Sprintf(`{"boxscoreParams":{"initialBoxscoreCacheKey":%s},"game":%s}`, key, game)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, overtimeHTML(props))
+			}))
+			defer server.Close()
+			s := NewBoxScoreTrackingScraper(WithBoxScoreTrackingTimeout(time.Second))
+			s.Init()
+			defer s.Close()
+			out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL})
+			require.ErrorContains(t, out.Error, "invalid NBA game")
+			require.NotErrorIs(t, out.Error, ErrBoxScoreStatsUnavailable)
+			require.Empty(t, out.Output)
+		})
+	}
 }

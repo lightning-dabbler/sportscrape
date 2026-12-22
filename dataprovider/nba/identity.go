@@ -45,12 +45,15 @@ func validateIdentity(props, game gjson.Result, eventID string, kind BoxScoreTyp
 	if !raw.Exists() {
 		return fmt.Errorf("%w: absent box score cache key", ErrBoxScoreStatsMissing)
 	}
-	if raw.Type == gjson.Null && numericZero(game.Get("whStatus")) && eventID != "" {
+	// Treat an explicit null key with whStatus zero as authoritative.
+	// Traditional rows share fields with other feeds, so player statistics
+	// cannot establish which feed or period NBA.com served.
+	if raw.Type == gjson.Null && numericZero(game.Get("whStatus")) {
 		if kind == Traditional && period == Full {
+			if eventID == "" {
+				return fmt.Errorf("%w: cannot verify traditional fallback without an event ID", ErrBoxScoreStatsMissing)
+			}
 			return nil
-		}
-		if !gjson.Valid(props.Raw) {
-			return fmt.Errorf("%w: malformed page data", ErrBoxScoreStatsMissing)
 		}
 		return fmt.Errorf("%w: only traditional full-game statistics are available", ErrBoxScoreStatsUnavailable)
 	}

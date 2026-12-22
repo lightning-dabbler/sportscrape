@@ -68,7 +68,11 @@ func (s *BaseEventDataScraper) fetchBoxScore(page string, m model.Matchup, feed 
 func (s *BaseEventDataScraper) fetchBoxScoreForPeriod(page string, m model.Matchup, feed sportscrape.Feed, expected int, dest any) (gameMinutes, error) {
 	minutes := gameMinutes{eventID: m.EventID, feed: feed}
 	err := s.fetchFeed(page, "game", func(props gjson.Result) error {
-		return s.validateBoxScore(props, m, expected, dest)
+		err := s.validateBoxScore(props, m, expected)
+		if errors.Is(err, ErrBoxScoreStatsUnavailable) {
+			return verifyCoverageGap(props, m.EventID, dest, err)
+		}
+		return err
 	}, dest)
 	if errors.Is(err, ErrBoxScoreStatsMissing) || errors.Is(err, ErrBoxScoreStatsUnavailable) {
 		return minutes, fmt.Errorf("%s %s: %w", m.EventID, feed, err)
@@ -77,7 +81,7 @@ func (s *BaseEventDataScraper) fetchBoxScoreForPeriod(page string, m model.Match
 }
 
 // validateBoxScore checks eligibility before interpreting coverage or range metadata.
-func (s *BaseEventDataScraper) validateBoxScore(props gjson.Result, m model.Matchup, expected int, dest any) error {
+func (s *BaseEventDataScraper) validateBoxScore(props gjson.Result, m model.Matchup, expected int) error {
 	game := props.Get("game")
 	if s.Period == AllOT {
 		if err := validateOvertimeGame(game, m.EventID, expected); err != nil {
@@ -99,7 +103,7 @@ func (s *BaseEventDataScraper) validateBoxScore(props gjson.Result, m model.Matc
 		if status.Int() != 2 {
 			return nil
 		}
-		return validateStats(game, Live, "")
+		return validateAvailability(game, Live, "")
 	}
 	if status.Int() != 3 {
 		return nil
@@ -110,5 +114,5 @@ func (s *BaseEventDataScraper) validateBoxScore(props gjson.Result, m model.Matc
 		}
 		return err
 	}
-	return validateCoverage(game, props, m, s.BoxScoreType, dest)
+	return validateAvailability(game, s.BoxScoreType, m.SeasonYear)
 }

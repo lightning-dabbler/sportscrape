@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/jsonresponse"
-	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
 	"github.com/tidwall/gjson"
 )
 
@@ -25,20 +24,16 @@ func beforeMatchupCoverage(season string) bool {
 
 func numericZero(v gjson.Result) bool { return v.Type == gjson.Number && v.Num == 0 }
 
-// validateCoverage applies feed-specific gap rules only after request identity is verified.
-func validateCoverage(game, props gjson.Result, m model.Matchup, kind BoxScoreType, dest any) error {
-	err := validateStats(game, kind, m.SeasonYear)
-	if !errors.Is(err, ErrBoxScoreStatsUnavailable) {
-		return err
-	}
-	// A skip bypasses normal decoding. Verify the response would decode before omitting it.
-	if m.EventID == "" || !gjson.Valid(props.Raw) {
+// verifyCoverageGap preserves the skip reason only if the game can be
+// identified and decoded. Skips bypass the normal Next.js decoding step.
+func verifyCoverageGap(props gjson.Result, eventID string, dest any, reason error) error {
+	if eventID == "" || !gjson.Valid(props.Raw) {
 		return fmt.Errorf("%w: cannot verify game and resource for coverage gap", ErrBoxScoreStatsMissing)
 	}
-	if decodeErr := json.Unmarshal([]byte(game.Raw), dest); decodeErr != nil {
-		return fmt.Errorf("invalid NBA game: %w", decodeErr)
+	if err := json.Unmarshal([]byte(props.Get("game").Raw), dest); err != nil {
+		return fmt.Errorf("invalid NBA game: %w", err)
 	}
-	return err
+	return reason
 }
 
 type teamEvidence struct {
@@ -64,7 +59,8 @@ func inspectTeam(players gjson.Result, kind BoxScoreType) (teamEvidence, error) 
 	return team, err
 }
 
-func validateStats(game gjson.Result, kind BoxScoreType, season string) error {
+// validateAvailability classifies player statistics for both teams using the feed’s coverage rules.
+func validateAvailability(game gjson.Result, kind BoxScoreType, season string) error {
 	var teams [2]teamEvidence
 	for i, name := range []string{"homeTeam", "awayTeam"} {
 		players := game.Get(name + ".players")
