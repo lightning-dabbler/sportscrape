@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.14.1] - 2026-12-22
 ### Fixed
 - **Reprocess older NBA period exports.** They may contain full-game totals when NBA.com only offered traditional full-game statistics. The CLI now warns and skips unsupported feeds and periods for verified traditional-only games. Library callers receive `ErrBoxScoreStatsUnavailable` without retries. Traditional full-game exports remain available (#185)
+- Historical NBA box scores now verify the game, feed and period before export. Missing, malformed or mismatched cache keys trigger retries and fail the export if unresolved (#186)
 
 ## [1.14.0] - 2026-12-20
 ### Changed
