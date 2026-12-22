@@ -37,7 +37,7 @@ func TestPageStats(t *testing.T) {
 		{ok, ok, Matchups, true},
 	} {
 		game := gjson.Parse(fmt.Sprintf(`{"homeTeam":{"players":%s},"awayTeam":{"players":%s}}`, tc.home, tc.away))
-		err := validateStats(game, tc.kind, "")
+		err := validateAvailability(game, tc.kind, "")
 		if tc.missing {
 			require.ErrorIs(t, err, ErrBoxScoreStatsMissing)
 		} else {
@@ -45,7 +45,7 @@ func TestPageStats(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{`{}`, `{"homeTeam":{"players":[]},"awayTeam":{"players":[{"statistics":false}]}}`} {
-		err := validateStats(gjson.Parse(bad), Traditional, "")
+		err := validateAvailability(gjson.Parse(bad), Traditional, "")
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrBoxScoreStatsMissing)
 	}
@@ -82,7 +82,7 @@ func TestPageRetriesMissingStatistics(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		fmt.Fprint(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameStatus":3,"homeTeam":{"players":[{"personId":42}]},"awayTeam":{"players":[]}}}}}</script>`)
+		fmt.Fprint(w, coveragePage("advanced", "", `{"personId":42}`, ""))
 	}))
 	defer server.Close()
 	var s BaseEventDataScraper
@@ -161,7 +161,7 @@ func BenchmarkBoxScorePage(b *testing.B) {
 					}
 				case "selective":
 					var part []byte
-					if part, err = nextjs.SelectFeed(data, "pageProps.game", func(game gjson.Result) error { return validateStats(game, Advanced, "") }); err == nil {
+					if part, err = nextjs.SelectFeed(data, "pageProps.game", func(game gjson.Result) error { return validateAvailability(game, Advanced, "") }); err == nil {
 						err = json.Unmarshal(part, &payload.Props.PageProps.Game)
 					}
 				}
@@ -190,6 +190,7 @@ func TestGameMinutes(t *testing.T) {
 // TestFinalAttemptRecoversFromHTML checks that the last retry preserves the original query.
 func TestFinalAttemptRecoversFromHTML(t *testing.T) {
 	isolatedSite(t)
+	key := testCacheKey("traditional", 1, 1, 2)
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := calls.Add(1)
@@ -201,12 +202,12 @@ func TestFinalAttemptRecoversFromHTML(t *testing.T) {
 			if r.URL.Path != "/game/box-score" {
 				t.Errorf("expected HTML, got %s", r.URL)
 			}
-			fmt.Fprint(w, `<script id="__NEXT_DATA__">{"buildId":"build","props":{"pageProps":{"game":{"gameStatus":3,"homeTeam":{"players":[{"statistics":{"points":10}}]},"awayTeam":{"players":[{"statistics":{"points":11}}]}}}}}</script>`)
+			fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"buildId":"build","props":{"pageProps":{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":"test","gameStatus":3,"homeTeam":{"players":[{"statistics":{"points":10}}]},"awayTeam":{"players":[{"statistics":{"points":11}}]}}}}}</script>`, key)
 		case 2:
 			if !strings.HasSuffix(r.URL.Path, ".json") {
 				t.Errorf("expected JSON, got %s", r.URL)
 			}
-			fmt.Fprint(w, `{"pageProps":{"game":{"gameStatus":3,"homeTeam":{"players":[{"personId":1}]},"awayTeam":{"players":[]}}}}`)
+			fmt.Fprintf(w, `{"pageProps":{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":"test","gameStatus":3,"homeTeam":{"players":[{"personId":1}]},"awayTeam":{"players":[]}}}}`, key)
 		default:
 			t.Errorf("extra request")
 		}
@@ -222,4 +223,44 @@ func TestFinalAttemptRecoversFromHTML(t *testing.T) {
 		require.Len(t, out.Output, 2)
 	}
 	require.EqualValues(t, 3, calls.Load())
+}
+
+// TestQuarterRetry rejects a valid full-game payload and exports only the
+// requested quarter on recovery. A transient HTTP error also consumes one attempt.
+func TestQuarterRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		key    string
+	}{
+		{"wrong range", http.StatusOK, testCacheKey("traditional", 0, 0, 0)},
+		{"service unavailable", http.StatusServiceUnavailable, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolatedSite(t)
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				key, points := testCacheKey("traditional", 1, 1, 1), 2
+				if calls.Add(1) == 1 {
+					if tc.status != http.StatusOK {
+						http.Error(w, "temporarily unavailable", tc.status)
+						return
+					}
+					key, points = tc.key, 20
+				}
+				team := fmt.Sprintf(`{"players":[{"personId":1,"statistics":{"points":%d}}]}`, points)
+				fmt.Fprint(w, overtimeHTML(fmt.Sprintf(`{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":"test","gameStatus":3,"period":4,"homeTeam":%s,"awayTeam":%s}}`, key, team, team)))
+			}))
+			defer server.Close()
+			s := NewBoxScoreTraditionalScraper(WithBoxScoreTraditionalTimeout(time.Second), WithBoxScoreTraditionalPeriod(Q1))
+			s.FetchAttempts = 2
+			s.Init()
+			defer s.Close()
+			out := s.Scrape(model.Matchup{ShareURL: server.URL, EventID: "test"})
+			require.NoError(t, out.Error)
+			require.Len(t, out.Output, 2)
+			require.EqualValues(t, 2, out.Output[0].Points)
+			require.EqualValues(t, 2, calls.Load())
+		})
+	}
 }

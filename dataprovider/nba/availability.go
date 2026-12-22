@@ -9,24 +9,8 @@ import (
 	"strings"
 
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/jsonresponse"
-	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
 	"github.com/tidwall/gjson"
 )
-
-type boxScoreCacheKey struct {
-	GameID, Resource string
-	RangePeriod      json.RawMessage // Only overtime requests require a serialized range.
-}
-
-func decodeCacheKey(props gjson.Result) (*boxScoreCacheKey, error) {
-	raw := props.Get("boxscoreParams.initialBoxscoreCacheKey")
-	if !raw.Exists() {
-		return nil, nil
-	}
-	var key boxScoreCacheKey
-	err := json.Unmarshal([]byte(raw.Str), &key)
-	return &key, err
-}
 
 // NBA.com returned empty matchup and defense feeds through 2016-17 and
 // populated both in 2017-18. Only trust well-formed seasons for this inference.
@@ -40,27 +24,16 @@ func beforeMatchupCoverage(season string) bool {
 
 func numericZero(v gjson.Result) bool { return v.Type == gjson.Number && v.Num == 0 }
 
-func validateCoverage(game, props gjson.Result, m model.Matchup, kind BoxScoreType, dest any) error {
-	id := game.Get("gameId").Str
-	if m.EventID != "" && id != m.EventID {
-		return fmt.Errorf("%w: game ID %q, expected %q", ErrBoxScoreStatsMissing, id, m.EventID)
-	}
-	key, err := decodeCacheKey(props)
-	if err != nil || (key != nil && (key.GameID != id || key.Resource != kind.Type())) {
-		return fmt.Errorf("%w: inconsistent game ID or %s resource", ErrBoxScoreStatsMissing, kind.Type())
-	}
-	err = validateStats(game, kind, m.SeasonYear)
-	if !errors.Is(err, ErrBoxScoreStatsUnavailable) {
-		return err
-	}
-	// A skip bypasses normal decoding. Verify the response would decode before omitting it.
-	if m.EventID == "" || key == nil || !gjson.Valid(props.Raw) {
+// verifyCoverageGap preserves the skip reason only if the game can be
+// identified and decoded. Skips bypass the normal Next.js decoding step.
+func verifyCoverageGap(props gjson.Result, eventID string, dest any, reason error) error {
+	if eventID == "" || !gjson.Valid(props.Raw) {
 		return fmt.Errorf("%w: cannot verify game and resource for coverage gap", ErrBoxScoreStatsMissing)
 	}
-	if decodeErr := json.Unmarshal([]byte(game.Raw), dest); decodeErr != nil {
-		return fmt.Errorf("invalid NBA game: %w", decodeErr)
+	if err := json.Unmarshal([]byte(props.Get("game").Raw), dest); err != nil {
+		return fmt.Errorf("invalid NBA game: %w", err)
 	}
-	return err
+	return reason
 }
 
 type teamEvidence struct {
@@ -86,7 +59,8 @@ func inspectTeam(players gjson.Result, kind BoxScoreType) (teamEvidence, error) 
 	return team, err
 }
 
-func validateStats(game gjson.Result, kind BoxScoreType, season string) error {
+// validateAvailability classifies player statistics for both teams using the feed’s coverage rules.
+func validateAvailability(game gjson.Result, kind BoxScoreType, season string) error {
 	var teams [2]teamEvidence
 	for i, name := range []string{"homeTeam", "awayTeam"} {
 		players := game.Get(name + ".players")
