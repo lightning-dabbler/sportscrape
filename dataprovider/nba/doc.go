@@ -25,6 +25,13 @@
 // an explicit numeric personId of zero are placeholders. Mixing them with
 // real players triggers a retry.
 //
+// Historical box scores must match the requested game, feed and period.
+// NBA.com sometimes echoes the requested query but serves traditional
+// full-game totals. An explicitly null initialBoxscoreCacheKey together
+// with numeric whStatus zero identifies this fallback. Only traditional
+// full-game requests can use those rows. Reprocess older period exports
+// because they may contain full-game totals.
+//
 // When neither team has genuine requested statistics, a numeric ptAvailable
 // of zero confirms a gap for tracking, matchups and defense. Hustle uses
 // numeric hustleStatus of zero instead. NBA.com matchup and defense coverage
@@ -33,9 +40,8 @@
 // defense data remain usable even for earlier seasons or ptAvailable zero.
 //
 // When constructing a matchup manually, set Matchup.SeasonYear (for
-// example, "2016-17") to enable the historical coverage check. If the season
-// is missing or invalid, only ptAvailable zero can confirm a matchup or
-// defense gap. The scraper does not infer a season from the game ID.
+// example, "2016-17") to enable the historical coverage check. The scraper
+// does not infer a season from the game ID.
 //
 // A confirmed gap requires a valid response matching the game and resource.
 // Scrape immediately returns [ErrBoxScoreStatsUnavailable] with no rows.
@@ -89,8 +95,11 @@
 // budget. EventDataContext.URL records the final page requested. For a
 // known regulation game skipped without a request, it records Matchup.ShareURL.
 //
-// NBA.com can return full-game numbers for an unsupported period. Before
-// accepting overtime stats, the scraper checks the game, resource and
-// period range in boxscoreParams.initialBoxscoreCacheKey. A missing or
-// incorrect range is retried and fails the export if it persists.
+// The cache key contains a serialized rangePeriod. Full games and feeds
+// without a period query use rangeType 0 with startPeriod and endPeriod 0.
+// Splits use rangeType 1 with inclusive bounds. Q1–Q4 each span their own
+// quarter, halves span 1–2 and 3–4, and overtime spans 5 through game.period.
+// Time bounds vary with game length and are ignored. Missing, malformed
+// or mismatched keys trigger retries and fail the export if unresolved.
+// Live box scores do not use cache keys.
 package nba

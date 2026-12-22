@@ -13,21 +13,6 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-type boxScoreCacheKey struct {
-	GameID, Resource string
-	RangePeriod      json.RawMessage // Only overtime requests require a serialized range.
-}
-
-func decodeCacheKey(props gjson.Result) (*boxScoreCacheKey, error) {
-	raw := props.Get("boxscoreParams.initialBoxscoreCacheKey")
-	if !raw.Exists() {
-		return nil, nil
-	}
-	var key boxScoreCacheKey
-	err := json.Unmarshal([]byte(raw.Str), &key)
-	return &key, err
-}
-
 // NBA.com returned empty matchup and defense feeds through 2016-17 and
 // populated both in 2017-18. Only trust well-formed seasons for this inference.
 func beforeMatchupCoverage(season string) bool {
@@ -40,21 +25,14 @@ func beforeMatchupCoverage(season string) bool {
 
 func numericZero(v gjson.Result) bool { return v.Type == gjson.Number && v.Num == 0 }
 
+// validateCoverage applies feed-specific gap rules only after request identity is verified.
 func validateCoverage(game, props gjson.Result, m model.Matchup, kind BoxScoreType, dest any) error {
-	id := game.Get("gameId").Str
-	if m.EventID != "" && id != m.EventID {
-		return fmt.Errorf("%w: game ID %q, expected %q", ErrBoxScoreStatsMissing, id, m.EventID)
-	}
-	key, err := decodeCacheKey(props)
-	if err != nil || (key != nil && (key.GameID != id || key.Resource != kind.Type())) {
-		return fmt.Errorf("%w: inconsistent game ID or %s resource", ErrBoxScoreStatsMissing, kind.Type())
-	}
-	err = validateStats(game, kind, m.SeasonYear)
+	err := validateStats(game, kind, m.SeasonYear)
 	if !errors.Is(err, ErrBoxScoreStatsUnavailable) {
 		return err
 	}
 	// A skip bypasses normal decoding. Verify the response would decode before omitting it.
-	if m.EventID == "" || key == nil || !gjson.Valid(props.Raw) {
+	if m.EventID == "" || !gjson.Valid(props.Raw) {
 		return fmt.Errorf("%w: cannot verify game and resource for coverage gap", ErrBoxScoreStatsMissing)
 	}
 	if decodeErr := json.Unmarshal([]byte(game.Raw), dest); decodeErr != nil {

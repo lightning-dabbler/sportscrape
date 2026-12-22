@@ -18,11 +18,30 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// cliCacheKey supplies the two ranges used by the export fixtures.
+func cliCacheKey(id, resource, period string) string {
+	span := `{"rangeType":0,"startPeriod":0,"endPeriod":0}`
+	if period == "Q1" {
+		span = `{"rangeType":1,"startPeriod":1,"endPeriod":1}`
+	}
+	return fmt.Sprintf(`{"gameId":%q,"resource":%q,"rangePeriod":%q}`, id, resource, span)
+}
+
 // TestWriteNBABoxScores checks which game results reach the exported file.
 func TestWriteNBABoxScores(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		away := `{"statistics":{"minutes":"1","points":10}}`
 		switch r.URL.Path {
+		case "/fallback/box-score":
+			const team = `{"players":[{"personId":1,"statistics":{"points":20,"fieldGoalsAttempted":14,"reboundsTotal":9}}]}`
+			fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{
+				"view":{"id":"box-score"},
+				"initialQueryParams":{"type":"traditional","period":"Q1"},
+				"periodOptions":null,
+				"boxscoreParams":{"initialBoxscoreCacheKey":null,"defaultRangeString":null},
+				"game":{"gameId":"fallback","gameStatus":3,"whStatus":0,"period":4,"homeTeam":%s,"awayTeam":%s}
+			}}}</script>`, team, team)
+			return
 		case "/missing/box-score":
 			away = `{"personId":2}`
 		case "/failed/box-score":
@@ -31,22 +50,28 @@ func TestWriteNBABoxScores(t *testing.T) {
 		case "/invalid/box-score":
 			away = `{"statistics":{"points":"bad"}}`
 		}
-		fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"game":{"gameId":%q,"gameStatus":3,"period":1,"gameLabel":"Rising Stars Semifinal","homeTeam":{"players":[{"statistics":{"minutes":"-77:0-7","points":6}},{"statistics":{"minutes":"95:09","points":8}}]},"awayTeam":{"players":[%s]}}}}}</script>`, strings.Split(r.URL.Path, "/")[1], away)
+		id := strings.Split(r.URL.Path, "/")[1]
+		key := cliCacheKey(id, "traditional", r.URL.Query().Get("period"))
+		fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":%q,"gameStatus":3,"period":1,"gameLabel":"Rising Stars Semifinal","homeTeam":{"players":[{"statistics":{"minutes":"-77:0-7","points":6}},{"statistics":{"minutes":"95:09","points":8}}]},"awayTeam":{"players":[%s]}}}}}</script>`, key, id, away)
 	}))
 	defer server.Close()
 	for _, tc := range []struct {
-		name    string
-		games   []string
-		period  nba.Period
-		failure string
+		name     string
+		games    []string
+		period   nba.Period
+		failure  string
+		wantFile bool
 	}{
-		{"valid", []string{"valid"}, nba.Full, ""},
-		{"partial", []string{"valid", "missing"}, nba.Full, "awayTeam"},
-		{"missing", []string{"missing"}, nba.Full, "awayTeam"},
-		{"missing and failed", []string{"missing", "failed"}, nba.Full, "503"},
-		{"service", []string{"valid", "failed"}, nba.Full, "503"},
-		{"decode", []string{"valid", "invalid"}, nba.Full, "decode"},
-		{"regulation", []string{"missing"}, nba.AllOT, ""},
+		{"valid", []string{"valid"}, nba.Full, "", true},
+		{"mixed quarter", []string{"valid", "fallback"}, nba.Q1, "", true},
+		{"unsupported quarter", []string{"fallback"}, nba.Q1, "", false},
+		{"unresolved quarter", []string{"valid", "fallback", "missing"}, nba.Q1, "awayTeam", false},
+		{"partial", []string{"valid", "missing"}, nba.Full, "awayTeam", false},
+		{"missing", []string{"missing"}, nba.Full, "awayTeam", false},
+		{"missing and failed", []string{"missing", "failed"}, nba.Full, "503", false},
+		{"service", []string{"valid", "failed"}, nba.Full, "503", false},
+		{"decode", []string{"valid", "invalid"}, nba.Full, "decode", false},
+		{"regulation", []string{"missing"}, nba.AllOT, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var games []model.Matchup
@@ -62,7 +87,7 @@ func TestWriteNBABoxScores(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			if tc.name != "valid" {
+			if !tc.wantFile {
 				require.NoFileExists(t, e.OutputPath)
 				return
 			}
@@ -84,7 +109,7 @@ func TestWriteNBABoxScores(t *testing.T) {
 func TestWriteTrackingCoverage(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.Split(r.URL.Path, "/")[1]
-		key := fmt.Sprintf(`{"gameId":%q,"resource":"tracking"}`, id)
+		key := cliCacheKey(id, "tracking", "")
 		flag, touches := 1, 0
 		switch id {
 		case "gap":

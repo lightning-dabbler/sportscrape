@@ -50,6 +50,15 @@ func (bst BoxScoreType) Type() string {
 	return "undefined"
 }
 
+// usesPeriod reports whether NBA.com accepts a period query for this feed.
+func (bst BoxScoreType) usesPeriod() bool {
+	switch bst {
+	case Traditional, Advanced, Misc, Scoring, Usage, FourFactors:
+		return true
+	}
+	return false
+}
+
 func (bst BoxScoreType) Undefined() bool {
 	switch bst {
 	case Traditional, Advanced, Misc, Scoring, Usage, FourFactors, Tracking, Hustle, Defense, Matchups, Live:
