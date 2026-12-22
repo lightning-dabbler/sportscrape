@@ -189,6 +189,33 @@ func TestCoverageEvidence(t *testing.T) {
 	}
 }
 
+// TestMatchupPoints keeps player and team totals distinct on both sides.
+func TestMatchupPoints(t *testing.T) {
+	isolatedSite(t)
+	const home = `{"personId":1628378,"matchups":[{"personId":1629628,"statistics":{"playerPoints":6,"teamPoints":11}}]}`
+	const away = `{"personId":1629628,"matchups":[{"personId":1628378,"statistics":{"playerPoints":2,"teamPoints":5}}]}`
+	page := coveragePage("matchups", "", home, away)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, page)
+	}))
+	defer server.Close()
+	s := NewBoxScoreMatchupsScraper(WithBoxScoreMatchupsTimeout(time.Second))
+	s.Init()
+	defer s.Close()
+
+	out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL})
+	require.NoError(t, out.Error)
+	type points struct {
+		playerID     int64
+		player, team int32
+	}
+	var got []points
+	for _, row := range out.Output {
+		got = append(got, points{row.PlayerID, row.PlayerPoints, row.TeamPoints})
+	}
+	require.ElementsMatch(t, []points{{1628378, 6, 11}, {1629628, 2, 5}}, got)
+}
+
 func TestConfirmedGapSkipsImmediately(t *testing.T) {
 	isolatedSite(t)
 	var calls atomic.Int32
