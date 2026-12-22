@@ -23,16 +23,6 @@ func TestWriteNBABoxScores(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		away := `{"statistics":{"minutes":"1","points":10}}`
 		switch r.URL.Path {
-		case "/fallback/box-score":
-			const team = `{"players":[{"personId":1,"statistics":{"points":20,"fieldGoalsAttempted":14,"reboundsTotal":9}}]}`
-			fmt.Fprintf(w, `<script id="__NEXT_DATA__">{"props":{"pageProps":{
-				"view":{"id":"box-score"},
-				"initialQueryParams":{"type":"traditional","period":"Q1"},
-				"periodOptions":null,
-				"boxscoreParams":{"initialBoxscoreCacheKey":null,"defaultRangeString":null},
-				"game":{"gameId":"fallback","gameStatus":3,"whStatus":0,"period":4,"homeTeam":%s,"awayTeam":%s}
-			}}}</script>`, team, team)
-			return
 		case "/missing/box-score":
 			away = `{"personId":2}`
 		case "/failed/box-score":
@@ -45,22 +35,18 @@ func TestWriteNBABoxScores(t *testing.T) {
 	}))
 	defer server.Close()
 	for _, tc := range []struct {
-		name     string
-		games    []string
-		period   nba.Period
-		failure  string
-		wantFile bool
+		name    string
+		games   []string
+		period  nba.Period
+		failure string
 	}{
-		{"valid", []string{"valid"}, nba.Full, "", true},
-		{"mixed quarter", []string{"valid", "fallback"}, nba.Q1, "", true},
-		{"unsupported quarter", []string{"fallback"}, nba.Q1, "", false},
-		{"unresolved quarter", []string{"valid", "fallback", "missing"}, nba.Q1, "awayTeam", false},
-		{"partial", []string{"valid", "missing"}, nba.Full, "awayTeam", false},
-		{"missing", []string{"missing"}, nba.Full, "awayTeam", false},
-		{"missing and failed", []string{"missing", "failed"}, nba.Full, "503", false},
-		{"service", []string{"valid", "failed"}, nba.Full, "503", false},
-		{"decode", []string{"valid", "invalid"}, nba.Full, "decode", false},
-		{"regulation", []string{"missing"}, nba.AllOT, "", false},
+		{"valid", []string{"valid"}, nba.Full, ""},
+		{"partial", []string{"valid", "missing"}, nba.Full, "awayTeam"},
+		{"missing", []string{"missing"}, nba.Full, "awayTeam"},
+		{"missing and failed", []string{"missing", "failed"}, nba.Full, "503"},
+		{"service", []string{"valid", "failed"}, nba.Full, "503"},
+		{"decode", []string{"valid", "invalid"}, nba.Full, "decode"},
+		{"regulation", []string{"missing"}, nba.AllOT, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var games []model.Matchup
@@ -76,7 +62,7 @@ func TestWriteNBABoxScores(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			if !tc.wantFile {
+			if tc.name != "valid" {
 				require.NoFileExists(t, e.OutputPath)
 				return
 			}

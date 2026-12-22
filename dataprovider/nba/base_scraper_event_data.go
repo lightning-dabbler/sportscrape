@@ -29,9 +29,12 @@ func (beds *BaseEventDataScraper) Init() {
 			beds.initErr = errors.New("BoxScoreType is a required argument when FeedType is BoxScore")
 			return
 		}
-		if beds.BoxScoreType.usesPeriod() && beds.Period.Undefined() {
-			log.Printf("Warning: Period is unset for BoxScore FeedType (%s)... defaulting to %s\n", beds.BoxScoreType.Type(), Full.Period())
-			beds.Period = Full
+		switch beds.BoxScoreType {
+		case Traditional, Advanced, Misc, Scoring, Usage, FourFactors:
+			if beds.Period.Undefined() {
+				log.Printf("Warning: Period is unset for BoxScore FeedType (%s)... defaulting to %s\n", beds.BoxScoreType.Type(), Full.Period())
+				beds.Period = Full
+			}
 		}
 	case PlayByPlay:
 		if !beds.BoxScoreType.Undefined() {
@@ -73,7 +76,8 @@ func (beds *BaseEventDataScraper) urlForPeriod(share_url, period string) (string
 	case BoxScore:
 		joinedURL := URL.JoinPath(BoxScore.Type())
 		queryValues := joinedURL.Query()
-		if beds.BoxScoreType.usesPeriod() {
+		switch beds.BoxScoreType {
+		case Traditional, Advanced, Misc, Scoring, Usage, FourFactors:
 			queryValues.Set("period", period)
 		}
 		if beds.BoxScoreType != Live {

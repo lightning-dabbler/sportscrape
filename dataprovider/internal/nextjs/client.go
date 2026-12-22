@@ -24,8 +24,8 @@ type Client struct {
 	Debug             bool
 	FetchAttempts     int
 	FetchRetryBackoff time.Duration
-	// ValidatePageProps receives pageProps and the complete JSON document before feed selection.
-	ValidatePageProps func(props gjson.Result, body []byte) error
+	// ValidatePageProps optionally checks sibling metadata before feed selection.
+	ValidatePageProps func(gjson.Result) error
 	// RetryBackoff optionally adjusts the configured delay after a failed
 	// attempt (numbered from one). A server-specified delay takes precedence.
 	RetryBackoff func(base time.Duration, attempt int) time.Duration
