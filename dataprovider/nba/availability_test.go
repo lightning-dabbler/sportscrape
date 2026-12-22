@@ -36,9 +36,11 @@ func TestBoxScoreAvailability(t *testing.T) {
 			name = "live"
 		}
 		t.Run(name, func(t *testing.T) {
-			status := 3
-			if tc.kind == Live {
-				status = 2
+			page := func(home, away string) string {
+				if tc.kind == Live {
+					return boxScorePage(2, home, away)
+				}
+				return coveragePage(tc.kind.Type(), "", home, away)
 			}
 			player := fmt.Sprintf(`{"statistics":{"%s":0}}`, tc.field)
 			if tc.kind == Tracking {
@@ -52,13 +54,13 @@ func TestBoxScoreAvailability(t *testing.T) {
 				n := calls.Add(1)
 				switch n {
 				case 1, 2:
-					fmt.Fprint(w, boxScorePage(status, `{}`, `{}`))
+					fmt.Fprint(w, page(`{}`, `{}`))
 				case 3:
-					fmt.Fprint(w, boxScorePage(status, player+`,{"personId":2}`, player))
+					fmt.Fprint(w, page(player+`,{"personId":2}`, player))
 				case 4, 5, 6:
-					fmt.Fprint(w, boxScorePage(status, player, `{}`))
+					fmt.Fprint(w, page(player, `{}`))
 				default:
-					fmt.Fprint(w, boxScorePage(status, `{}`, `{}`))
+					fmt.Fprint(w, page(`{}`, `{}`))
 				}
 			}))
 			defer server.Close()
@@ -91,7 +93,7 @@ func TestAdvancedRejectsUnrelatedStatistics(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		fmt.Fprint(w, boxScorePage(3, wrong, wrong))
+		fmt.Fprint(w, coveragePage("advanced", "", wrong, wrong))
 	}))
 	defer server.Close()
 	s := NewBoxScoreAdvancedScraper(WithBoxScoreAdvancedTimeout(time.Second), WithBoxScoreAdvancedPeriod(Full))
@@ -132,7 +134,7 @@ func TestIneligibleLiveGame(t *testing.T) {
 }
 
 func coveragePage(resource, flags, home, away string) string {
-	key := fmt.Sprintf(`{"gameId":"test","resource":%q}`, resource)
+	key := testCacheKey(resource, 0, 0, 0)
 	return fmt.Sprintf(`<script id="__NEXT_DATA__">{"props":{"pageProps":{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":"test","gameStatus":3,%s"homeTeam":{"players":[%s]},"awayTeam":{"players":[%s]}}}}}</script>`, key, flags, home, away)
 }
 
@@ -182,9 +184,36 @@ func TestCoverageEvidence(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			game := gjson.Parse(fmt.Sprintf(`{%s"homeTeam":{"players":[%s]},"awayTeam":{"players":[%s]}}`, tc.flags, tc.home, tc.away))
-			require.ErrorIs(t, validateStats(game, tc.kind, tc.season), tc.want)
+			require.ErrorIs(t, validateAvailability(game, tc.kind, tc.season), tc.want)
 		})
 	}
+}
+
+// TestMatchupPoints keeps player and team totals distinct on both sides.
+func TestMatchupPoints(t *testing.T) {
+	isolatedSite(t)
+	const home = `{"personId":1628378,"matchups":[{"personId":1629628,"statistics":{"playerPoints":6,"teamPoints":11}}]}`
+	const away = `{"personId":1629628,"matchups":[{"personId":1628378,"statistics":{"playerPoints":2,"teamPoints":5}}]}`
+	page := coveragePage("matchups", "", home, away)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, page)
+	}))
+	defer server.Close()
+	s := NewBoxScoreMatchupsScraper(WithBoxScoreMatchupsTimeout(time.Second))
+	s.Init()
+	defer s.Close()
+
+	out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL})
+	require.NoError(t, out.Error)
+	type points struct {
+		playerID     int64
+		player, team int32
+	}
+	var got []points
+	for _, row := range out.Output {
+		got = append(got, points{row.PlayerID, row.PlayerPoints, row.TeamPoints})
+	}
+	require.ElementsMatch(t, []points{{1628378, 6, 11}, {1629628, 2, 5}}, got)
 }
 
 func TestConfirmedGapSkipsImmediately(t *testing.T) {
@@ -254,13 +283,28 @@ func TestTrackingContradictionRecovers(t *testing.T) {
 	require.EqualValues(t, 2, calls.Load())
 }
 
-// Coverage needs only the game and resource. Overtime also requires a
-// serialized period range, even when those identifiers match.
-func TestCacheKeyRequirements(t *testing.T) {
-	const key = `{"gameId":"test","resource":"tracking","rangePeriod":42}`
-	props := gjson.Parse(fmt.Sprintf(`{"boxscoreParams":{"initialBoxscoreCacheKey":%q},"game":{"gameId":"test","gameStatus":3,"period":6,"ptAvailable":0,"homeTeam":{"players":[]},"awayTeam":{"players":[]}}}`, key))
-	var game map[string]any
-	err := validateCoverage(props.Get("game"), props, model.Matchup{EventID: "test"}, Tracking, &game)
-	require.ErrorIs(t, err, ErrBoxScoreStatsUnavailable)
-	require.ErrorIs(t, validateOvertime(props, "test", "tracking", 6), ErrBoxScoreStatsMissing)
+// TestCoverageGapVerification exercises both skip sources through the typed decoder.
+func TestCoverageGapVerification(t *testing.T) {
+	for name, key := range map[string]string{
+		"traditional fallback": "null",
+		"tracking unavailable": fmt.Sprintf("%q", testCacheKey("tracking", 0, 0, 0)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			isolatedSite(t)
+			const game = `{"gameId":"test","gameStatus":3,"whStatus":0,"ptAvailable":0,
+     "homeTeam":{"teamId":"bad","players":[]},"awayTeam":{"players":[]}}`
+			props := fmt.Sprintf(`{"boxscoreParams":{"initialBoxscoreCacheKey":%s},"game":%s}`, key, game)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, overtimeHTML(props))
+			}))
+			defer server.Close()
+			s := NewBoxScoreTrackingScraper(WithBoxScoreTrackingTimeout(time.Second))
+			s.Init()
+			defer s.Close()
+			out := s.Scrape(model.Matchup{EventID: "test", ShareURL: server.URL})
+			require.ErrorContains(t, out.Error, "invalid NBA game")
+			require.NotErrorIs(t, out.Error, ErrBoxScoreStatsUnavailable)
+			require.Empty(t, out.Output)
+		})
+	}
 }
