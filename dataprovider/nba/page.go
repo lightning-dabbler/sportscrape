@@ -14,7 +14,7 @@ import (
 
 var site = new(nextjs.Site)
 
-func (s *Scraper) fetchFeed(page, key string, validateProps func(gjson.Result) error, dest any) error {
+func (s *Scraper) fetchFeed(page, key string, validateProps func(gjson.Result, []byte) error, dest any) error {
 	if s.initErr != nil {
 		return s.initErr
 	}
@@ -64,49 +64,64 @@ func (s *BaseEventDataScraper) fetchBoxScore(page string, m model.Matchup, feed 
 	return s.fetchBoxScoreForPeriod(page, m, feed, 0, dest)
 }
 
+// fetchBoxScoreForPeriod validates each response independently, including HTML retries.
 func (s *BaseEventDataScraper) fetchBoxScoreForPeriod(page string, m model.Matchup, feed sportscrape.Feed, expected int, dest any) (gameMinutes, error) {
 	minutes := gameMinutes{eventID: m.EventID, feed: feed}
-	// Validate the game and its metadata together on each JSON or HTML attempt.
-	err := s.fetchFeed(page, "game", func(props gjson.Result) error {
-		if s.Period == AllOT {
-			if err := validateOvertime(props, m.EventID, s.BoxScoreType.Type(), expected); err != nil {
-				return err
-			}
+	err := s.fetchFeed(page, "game", func(props gjson.Result, body []byte) error {
+		err := s.validateBoxScore(props, m, expected, dest)
+		// A confirmed skip bypasses decoding. Reject truncated envelopes even
+		// when the nested game was complete.
+		if errors.Is(err, ErrBoxScoreStatsUnavailable) && !gjson.ValidBytes(body) {
+			return errors.New("malformed Next.js JSON")
 		}
-		game := props.Get("game")
-		// Feed selection reports missing or invalid objects.
-		if !game.IsObject() {
-			return nil
-		}
-		status := game.Get("gameStatus")
-		if status.Type != gjson.Number {
-			return fmt.Errorf("missing or invalid NBA game.gameStatus")
-		}
-		if s.BoxScoreType == Live {
-			if status.Int() != 2 {
-				return nil
-			}
-		} else if status.Int() != 3 {
-			return nil
-		}
-		if s.Period == AllOT {
-			period := game.Get("period")
-			if period.Type != gjson.Number || period.Int() < 1 {
-				return fmt.Errorf("missing or invalid NBA game.period")
-			}
-			if period.Int() <= 4 {
-				return nil
-			}
-		}
-		switch s.BoxScoreType {
-		case Tracking, Hustle, Defense, Matchups:
-			return validateCoverage(game, props, m, s.BoxScoreType, dest)
-		default:
-			return validateStats(game, s.BoxScoreType, "")
-		}
+		return err
 	}, dest)
 	if errors.Is(err, ErrBoxScoreStatsMissing) || errors.Is(err, ErrBoxScoreStatsUnavailable) {
 		return minutes, fmt.Errorf("%s %s: %w", m.EventID, feed, err)
 	}
 	return minutes, err
+}
+
+// validateBoxScore checks eligibility before interpreting coverage or range metadata.
+func (s *BaseEventDataScraper) validateBoxScore(props gjson.Result, m model.Matchup, expected int, dest any) error {
+	game := props.Get("game")
+	if s.Period == AllOT {
+		if err := validateOvertimeGame(game, m.EventID, expected); err != nil {
+			return err
+		}
+		if game.Get("period").Int() <= 4 {
+			return nil
+		}
+	}
+	// Feed selection reports missing or invalid objects.
+	if !game.IsObject() {
+		return nil
+	}
+	status := game.Get("gameStatus")
+	if status.Type != gjson.Number {
+		return errors.New("missing or invalid NBA game.gameStatus")
+	}
+	if s.BoxScoreType == Live {
+		if status.Int() != 2 {
+			return nil
+		}
+		return validateStats(game, Live, "")
+	}
+	if status.Int() != 3 {
+		return nil
+	}
+	if err := validateTraditionalOnly(props, game, m.EventID, s.BoxScoreType, s.Period.query(expected)); err != nil {
+		return err
+	}
+	if s.Period == AllOT {
+		if err := validateOvertimeRange(props, game, s.BoxScoreType.Type()); err != nil {
+			return err
+		}
+	}
+	switch s.BoxScoreType {
+	case Tracking, Hustle, Defense, Matchups:
+		return validateCoverage(game, props, m, s.BoxScoreType, dest)
+	default:
+		return validateStats(game, s.BoxScoreType, "")
+	}
 }

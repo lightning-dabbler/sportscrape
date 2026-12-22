@@ -28,6 +28,14 @@ func finalPeriod(status string) int {
 	return 0
 }
 
+// query returns the period requested for this game, including the single-OT exception.
+func (p Period) query(expected int) string {
+	if p == AllOT && expected == 5 {
+		return "OT1"
+	}
+	return p.Period()
+}
+
 var errSingleOvertime = errors.New("NBA game requires period=OT1")
 
 // NBA only offers AllOT for games with multiple overtimes. A single-OT
@@ -48,11 +56,7 @@ func (s *BaseEventDataScraper) fetchPeriodBoxScore(m model.Matchup, ctx *sportsc
 		return gameMinutes{}, nil
 	}
 	for {
-		period := AllOT.Period()
-		if expected == 5 {
-			period = "OT1"
-		}
-		page, err := s.urlForPeriod(m.ShareURL, period)
+		page, err := s.urlForPeriod(m.ShareURL, s.Period.query(expected))
 		if err != nil {
 			return gameMinutes{}, err
 		}
@@ -68,8 +72,8 @@ func (s *BaseEventDataScraper) fetchPeriodBoxScore(m model.Matchup, ctx *sportsc
 	}
 }
 
-func validateOvertime(props gjson.Result, eventID, resource string, expected int) error {
-	game := props.Get("game")
+// validateOvertimeGame checks game identity and decides whether to request OT1.
+func validateOvertimeGame(game gjson.Result, eventID string, expected int) error {
 	status := game.Get("gameStatus")
 	if expected == 0 && status.Type == gjson.Number && status.Int() != 3 {
 		return nil
@@ -83,13 +87,17 @@ func validateOvertime(props gjson.Result, eventID, resource string, expected int
 	if (eventID != "" && id != eventID) || (period.Int() > 4 && id == "") {
 		return fmt.Errorf("%w: overtime game ID %q, expected %q", ErrBoxScoreStatsMissing, id, eventID)
 	}
-	if period.Int() <= 4 {
-		return nil
-	}
 	if expected == 0 && period.Int() == 5 {
 		return errSingleOvertime
 	}
 
+	return nil
+}
+
+// validateOvertimeRange verifies that the cache covers exactly the overtime periods.
+func validateOvertimeRange(props, game gjson.Result, resource string) error {
+	id := game.Get("gameId").Str
+	expected := game.Get("period").Int()
 	// Both the cache key and its rangePeriod field contain serialized JSON.
 	key, err := decodeCacheKey(props)
 	var periodJSON string
@@ -99,9 +107,9 @@ func validateOvertime(props gjson.Result, eventID, resource string, expected int
 	if err != nil || key == nil || json.Unmarshal(key.RangePeriod, &periodJSON) != nil || json.Unmarshal([]byte(periodJSON), &span) != nil {
 		return fmt.Errorf("%w: missing or malformed overtime range metadata", ErrBoxScoreStatsMissing)
 	}
-	if key.GameID != id || key.Resource != resource || span.RangeType != 1 || span.StartPeriod != 5 || span.EndPeriod != period.Int() {
+	if key.GameID != id || key.Resource != resource || span.RangeType != 1 || span.StartPeriod != 5 || span.EndPeriod != expected {
 		return fmt.Errorf("%w: expected %s %s overtime periods 5-%d, got %s %s range type %d periods %d-%d",
-			ErrBoxScoreStatsMissing, id, resource, period.Int(), key.GameID, key.Resource, span.RangeType, span.StartPeriod, span.EndPeriod)
+			ErrBoxScoreStatsMissing, id, resource, expected, key.GameID, key.Resource, span.RangeType, span.StartPeriod, span.EndPeriod)
 	}
 	return nil
 }

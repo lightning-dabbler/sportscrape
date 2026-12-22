@@ -77,7 +77,7 @@ func (s *Client) fetchHTML(ctx context.Context, page, key string, validate func(
 
 func (s *Client) selectFeed(body []byte, path, key string, validate func(gjson.Result) error) ([]byte, error) {
 	if s.ValidatePageProps != nil {
-		if err := s.ValidatePageProps(gjson.GetBytes(body, path)); err != nil {
+		if err := s.ValidatePageProps(gjson.GetBytes(body, path), body); err != nil {
 			return nil, err
 		}
 	}

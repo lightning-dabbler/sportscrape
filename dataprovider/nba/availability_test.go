@@ -262,5 +262,5 @@ func TestCacheKeyRequirements(t *testing.T) {
 	var game map[string]any
 	err := validateCoverage(props.Get("game"), props, model.Matchup{EventID: "test"}, Tracking, &game)
 	require.ErrorIs(t, err, ErrBoxScoreStatsUnavailable)
-	require.ErrorIs(t, validateOvertime(props, "test", "tracking", 6), ErrBoxScoreStatsMissing)
+	require.ErrorIs(t, validateOvertimeRange(props, props.Get("game"), "tracking"), ErrBoxScoreStatsMissing)
 }

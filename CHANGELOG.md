@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-22
+### Fixed
+- **Reprocess older NBA period exports.** They may contain full-game totals when NBA.com only offered traditional full-game statistics. The CLI now warns and skips unsupported feeds and periods for verified traditional-only games. Library callers receive `ErrBoxScoreStatsUnavailable` without retries. Traditional full-game exports remain available.
+
 ## [1.14.0] - 2026-12-20
 ### Changed
 - Library callers using `EventDataRunnerConfig.SkipErrors` with only `nba.ErrBoxScoreStatsMissing` will now receive an error for confirmed NBA coverage gaps. Use `nba.ErrBoxScoreStatsUnavailable` alone to match the CLI, or list both errors to skip unresolved missing statistics as well (#183)

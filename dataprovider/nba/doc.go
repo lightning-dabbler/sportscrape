@@ -25,6 +25,13 @@
 // an explicit numeric personId of zero are placeholders. Mixing them with
 // real players triggers a retry.
 //
+// Some final games have only a traditional full-game box score. NBA.com
+// echoes the requested feed and period but returns traditional statistics
+// for both teams with whStatus zero and explicit nulls for periodOptions,
+// initialBoxscoreCacheKey and defaultRangeString. This confirms a gap for
+// other historical feeds and for individual periods. Reprocess older
+// period exports because they may contain full-game totals.
+//
 // When neither team has genuine requested statistics, a numeric ptAvailable
 // of zero confirms a gap for tracking, matchups and defense. Hustle uses
 // numeric hustleStatus of zero instead. NBA.com matchup and defense coverage
@@ -33,9 +40,8 @@
 // defense data remain usable even for earlier seasons or ptAvailable zero.
 //
 // When constructing a matchup manually, set Matchup.SeasonYear (for
-// example, "2016-17") to enable the historical coverage check. If the season
-// is missing or invalid, only ptAvailable zero can confirm a matchup or
-// defense gap. The scraper does not infer a season from the game ID.
+// example, "2016-17") to enable the historical coverage check. The scraper
+// does not infer a season from the game ID.
 //
 // A confirmed gap requires a valid response matching the game and resource.
 // Scrape immediately returns [ErrBoxScoreStatsUnavailable] with no rows.
