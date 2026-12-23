@@ -16,6 +16,13 @@
 // are an undocumented part of NBA.com's frontend and may change independently
 // of this package.
 //
+// A same-origin HTTP 303 redirect to exactly /games from a box score or
+// play-by-play page (HTML or Next.js JSON) returns [ErrGamePageUnavailable]
+// without following the redirect or retrying. EventDataRunner fails by
+// default. Adding this error to SkipErrors allows even an empty run to
+// succeed. The CLI fails if any game redirects and the run produces
+// neither records nor confirmed statistical coverage gaps.
+//
 // GJSON selects gameCardFeed, game or playByPlay from pageProps before typed
 // decoding. For eligible final games and in-progress live box scores, each
 // team needs at least one player with a statistic defined by the requested
@@ -45,8 +52,8 @@
 //
 // A confirmed gap requires a valid response matching the game and resource.
 // Scrape immediately returns [ErrBoxScoreStatsUnavailable] with no rows.
-// The CLI warns for each confirmed gap and skips that game. If it skips
-// every game, the command succeeds without writing an output file.
+// The CLI warns for each confirmed gap and skips that game. If every game
+// has a confirmed gap, the command succeeds without writing a file.
 //
 // Unexplained missing statistics, one-sided data and tracking or hustle
 // data contradicting a zero flag trigger retries. The last retry reads
@@ -57,10 +64,10 @@
 // Ineligible games, including regulation games requested for AllOT, return
 // no rows and no error.
 //
-// To match the CLI, set EventDataRunnerConfig.SkipErrors to
-// []error{nba.ErrBoxScoreStatsUnavailable}. A rule that lists only
-// [ErrBoxScoreStatsMissing] no longer skips confirmed gaps. List both
-// errors only if you also want to omit games with unresolved missing data.
+// To skip the same events as the CLI, include [ErrGamePageUnavailable]
+// in EventDataRunnerConfig.SkipErrors for play-by-play and box scores.
+// For box scores, also include [ErrBoxScoreStatsUnavailable]. Only add
+// [ErrBoxScoreStatsMissing] if you want to omit unresolved failures too.
 //
 // Box scores preserve bare numeric minute strings as minutes and log a
 // warning. Parsed durations have no upper limit. Unparseable durations

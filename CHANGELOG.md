@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-23
+### Fixed
+- NBA box score and play-by-play exports now warn and skip game pages that return a same-origin HTTP 303 redirect to `/games`. If any games redirect and the run yields neither records nor confirmed statistical coverage gaps, the CLI fails before export. Library callers can opt into skipping `nba.ErrGamePageUnavailable` through `SkipErrors` (#187)
+
 ## [1.14.1] - 2026-12-22
 ### Fixed
 - **Reprocess older NBA period exports.** They may contain full-game totals when NBA.com only offered traditional full-game statistics. The CLI now warns and skips unsupported feeds and periods for verified traditional-only games. Library callers receive `ErrBoxScoreStatsUnavailable` without retries. Traditional full-game exports remain available (#185)

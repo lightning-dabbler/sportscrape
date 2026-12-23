@@ -3,6 +3,8 @@ package nba
 import (
 	"errors"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/lightning-dabbler/sportscrape"
@@ -53,6 +55,7 @@ func (s *Scraper) Init() {
 	}
 	if s.client == nil || s.client.Timeout != s.Timeout {
 		s.client = request.NewClient(s.Timeout)
+		s.client.CheckRedirect = checkGameRedirect
 	}
 }
 
@@ -60,4 +63,25 @@ func (s *Scraper) Init() {
 func (s *Scraper) Close() {
 	s.client = nil
 	s.initErr = nil
+}
+
+// ErrGamePageUnavailable identifies an NBA game page redirected to the schedule.
+var ErrGamePageUnavailable = errors.New("NBA.com game page unavailable")
+
+var gamePage = regexp.MustCompile(`^/game/[^/]+/(box-score|play-by-play)$`)
+var gameData = regexp.MustCompile(`^/_next/data/[^/]+/[^/]+/game/[^/]+/(box-score|play-by-play)\.json$`)
+
+// checkGameRedirect stops unavailable game requests before fetching the schedule.
+func checkGameRedirect(req *http.Request, via []*http.Request) error {
+	original := via[0].URL
+	if req.Response.StatusCode == http.StatusSeeOther && req.URL.Path == "/games" &&
+		req.URL.Scheme == original.Scheme && strings.EqualFold(req.URL.Host, original.Host) &&
+		(gamePage.MatchString(original.Path) || gameData.MatchString(original.Path)) {
+		return ErrGamePageUnavailable
+	}
+	// Setting CheckRedirect replaces net/http's default limit.
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
 }
