@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.15.0] - 2026-12-22
 ### Fixed
-- NBA box score and play-by-play exports now warn and skip game pages that return a same-origin HTTP 303 redirect to `/games`. If any games redirect and the run yields neither records nor confirmed statistical coverage gaps, the CLI fails before export. Library callers can opt into skipping `nba.ErrGamePageUnavailable` through `SkipErrors`.
+- NBA box score and play-by-play exports now warn and skip game pages that return a same-origin HTTP 303 redirect to `/games`. If any games redirect and the run yields neither records nor confirmed statistical coverage gaps, the CLI fails before export. Library callers can opt into skipping `nba.ErrGamePageUnavailable` through `SkipErrors` (#187)
 
 ## [1.14.1] - 2026-12-22
 ### Fixed
