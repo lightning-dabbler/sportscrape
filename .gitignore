@@ -28,6 +28,10 @@ go.work.sum
 coverage.out
 coverage.html
 
+# test diagnostics
+test-output.json
+test-stderr.log
+
 # pyenv virtual environment
 .python-version
 

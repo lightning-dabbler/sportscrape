@@ -28,14 +28,20 @@ jobs:
         run: sudo apt-get install chromium-browser
       - name: Run all tests
         id: test_run
-        run: make all-tests test_timeout=20m
+        run: make all-tests test_timeout=20m json=true
+      - name: Summarize test results
+        if: ${{ !cancelled() }}
+        run: .github/scripts/test-summary.sh
       - name: Archive test output and coverage
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.1
         with:
           name: test-artifacts
           path: |
             coverage.out
             coverage.html
+            test-output.json
+            test-stderr.log
           retention-days: 30
       - name: outputs
         id: output

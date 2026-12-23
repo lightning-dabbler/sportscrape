@@ -150,6 +150,11 @@ To run unit and integration tests:
 make all-tests
 ```
 
+Both print one line per package plus any failures. Add `verbose=true` for full output, or `test_timeout=20m` to change the 10-minute limit per package:
+```console
+make unit-tests verbose=true
+```
+
 Tests are also being ran as CI workflows on Github Actions.
 
 ## License
