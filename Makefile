@@ -1,5 +1,9 @@
 .DEFAULT_GOAL := help
 
+# Options for unit-tests and all-tests. test_timeout applies to each package.
+test_timeout ?= 10m
+test_flags ?=
+
 help: # generate annotations of each target
 	@grep -hE '^[a-zA-Z_-]+:.*?#+ .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?#+ "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
@@ -25,12 +29,12 @@ coverage-html: # Converts coverage.out to coverage.html
 mocks-gen: # Generates mocks using mockery
 	mockery
 
-unit-tests: # Run unit tests
-	go test -v -short -tags=unit -coverprofile=coverage.out ./...
+unit-tests: # Run unit tests (test_flags=-v for full output)
+	go test $(test_flags) -short -tags=unit -timeout $(test_timeout) -coverprofile=coverage.out ./...
 	$(MAKE) coverage-html
 
-all-tests: # Run all tests regardless of tags
-	go test -v -tags="unit integration" -coverprofile=coverage.out ./...
+all-tests: # Run all tests regardless of tags (test_flags=-v for full output)
+	go test $(test_flags) -tags="unit integration" -timeout $(test_timeout) -coverprofile=coverage.out ./...
 	$(MAKE) coverage-html
 
 build-tools: # Compile binary for tools
