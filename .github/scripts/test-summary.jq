@@ -10,7 +10,7 @@ def excerpt:
   | (map(startswith("panic: ")) | index(true)) as $panic
   | (if $panic then .[$panic:$panic + 40] else .[-40:] end) | join("\n");
 
-[inputs | fromjson?] as $events
+[inputs | fromjson? | objects] as $events
 | [$events[] | select(.Action == "fail")] as $reported
 # A timeout or crash ends the package without a result for the running tests.
 | ([$events[] | select(.Test and (.Action == "run" or .Action == "pass" or .Action == "skip" or .Action == "fail"))]
