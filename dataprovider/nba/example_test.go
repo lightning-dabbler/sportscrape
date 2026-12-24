@@ -602,3 +602,21 @@ func ExampleBoxScoreHustleScraper() {
 		fmt.Println(string(jsonBytes))
 	}
 }
+
+func ExampleInjuriesScraper() {
+	scraper := nba.NewInjuriesScraper(
+		nba.WithInjuriesDate("2025-06-05"),
+		nba.WithInjuriesEndDate("2025-06-06"),
+		nba.WithInjuriesTimeout(30*time.Second),
+	)
+	reports, err := runner.NewMatchupRunner(runner.MatchupRunnerConfig[model.Injury]{Scraper: scraper}).Run()
+	if err != nil {
+		log.Print(err)
+		return
+	}
+	for _, row := range reports {
+		if row.CurrentStatus != nil {
+			fmt.Println(row.ReportTimestamp, row.Matchup, row.PlayerName, *row.CurrentStatus)
+		}
+	}
+}
