@@ -21,6 +21,10 @@ func CreateNBACmd() *cobra.Command {
 	cmd.Flags().IntP("concurrency", "c", 1, fmt.Sprintf("Max number of concurrent goroutines. Dependent on data feed (%s)", feed.NBAConcurrencyOptions))
 	cmd.Flags().String("feed", "", fmt.Sprintf("The data feed to extract. Options: %s", feed.NBAOptions))
 	shared.EmbedDateFlag(cmd)
+	cmd.Flags().Lookup("date").Usage = "YYYY-MM-DD game date, or Eastern publication date for injuries."
+	shared.EmbedEndDateFlag(cmd)
+	cmd.Flags().Lookup("end-date").Usage = "Inclusive last Eastern publication date for injuries. Requires --date."
+	cmd.Flags().Bool("latest", false, "Retrieve the latest published NBA injury report.")
 	shared.EmbedTimeoutFlag(cmd)
 	cmd.Flags().Lookup("timeout").Usage = "HTTP timeout per fetch attempt in seconds, including deployment discovery."
 	shared.EmbedFetchRetryFlags(cmd)

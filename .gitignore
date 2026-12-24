@@ -43,3 +43,6 @@ tmp
 
 # vscode
 .vscode
+
+# other
+.DS_Store

@@ -33,11 +33,13 @@ var (
 		"'tracking-box-score'",
 		"'play-by-play'",
 	}, ", ")
-	NBAOptions string = fmt.Sprintf("'matchup', 'matchup-periods', %s", NBAConcurrencyOptions)
+	NBAOptions string = fmt.Sprintf("'matchup', 'matchup-periods', 'injuries', %s", NBAConcurrencyOptions)
 	ErrNBA     error  = fmt.Errorf("invalid nba.com feed, valid options: %s", NBAOptions)
 )
 
 type NBAExtractor struct {
+	Latest            bool
+	EndDate           string
 	Feed              string
 	Date              string
 	FetchAttempts     int
@@ -53,6 +55,12 @@ type NBAExtractor struct {
 func (e *NBAExtractor) ValidateFeed() error {
 	if err := exporters.ValidateFormat(e.Format); err != nil {
 		return err
+	}
+	if e.Feed == "injuries" {
+		return e.injuriesScraper().Validate()
+	}
+	if e.Latest || e.EndDate != "" {
+		return errors.New("--latest and --end-date are only supported for NBA injuries")
 	}
 	switch e.Feed {
 	case "matchup", "matchup-periods",
@@ -73,6 +81,12 @@ func (e *NBAExtractor) ValidateFeed() error {
 
 func (e *NBAExtractor) Scrape(ctx context.Context) error {
 	switch e.Feed {
+	case "injuries":
+		rows, err := runner.NewMatchupRunner(runner.MatchupRunnerConfig[model.Injury]{Scraper: e.injuriesScraper()}).Run()
+		if err != nil {
+			return err
+		}
+		return exporters.BuildAndWrite(ctx, e.OutputPath, e.Format, e.S3Config, rows, e.ParquetOptions...)
 	case "matchup":
 		return e.scrapeMatchup(ctx)
 	case "matchup-periods":
@@ -367,4 +381,12 @@ func (e *NBAExtractor) scrapePlayByPlay(ctx context.Context) error {
 	scraper.FetchAttempts = e.FetchAttempts
 	scraper.FetchRetryBackoff = e.FetchRetryBackoff
 	return writeNBAEventData(ctx, e, matchups, scraper)
+}
+
+func (e *NBAExtractor) injuriesScraper() *nba.InjuriesScraper {
+	s := nba.NewInjuriesScraper(nba.WithInjuriesTimeout(e.Timeout), nba.WithInjuriesDate(e.Date), nba.WithInjuriesEndDate(e.EndDate))
+	s.Latest = e.Latest
+	s.FetchAttempts = e.FetchAttempts
+	s.FetchRetryBackoff = e.FetchRetryBackoff
+	return s
 }
