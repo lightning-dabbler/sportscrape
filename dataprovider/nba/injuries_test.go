@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -60,6 +61,10 @@ func injuryPDF(body string) []byte {
 }
 
 func TestInjuryNoticeRange(t *testing.T) {
+	var logs strings.Builder
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
 	data := injuryPDF("NOT YET SUBMITTED")
 	s := NewInjuriesScraper(WithInjuriesDate("2026-02-09"), WithInjuriesEndDate("2026-02-10"))
 	s.Init()
@@ -86,6 +91,10 @@ func TestInjuryNoticeRange(t *testing.T) {
 	require.Empty(t, out.Output)
 	require.Zero(t, out.Context.Skips)
 	require.Zero(t, out.Context.Errors)
+	require.Equal(t, 1, strings.Count(logs.String(), "Retrieved NBA injury report"))
+	require.Contains(t, logs.String(), "2026-02-10_05_30PM.pdf report_timestamp=2026-02-10T22:30:00.000Z players=0")
+	require.Equal(t, 191, strings.Count(logs.String(), "No NBA injury report at this time slot"))
+	require.Contains(t, logs.String(), `2026-02-09_12_00AM.pdf status="Not Found"`)
 }
 
 func TestInjuryArchiveFailures(t *testing.T) {
@@ -94,9 +103,7 @@ func TestInjuryArchiveFailures(t *testing.T) {
 	defer s.Close()
 	s.reportInterval = 0
 	s.client.Transport = injuryTransport(func(*http.Request) (int, []byte) { return 403, nil })
-	require.ErrorContains(t, s.Scrape().Error, "Forbidden")
-	s.client.Transport = injuryTransport(func(*http.Request) (int, []byte) { return 404, nil })
-	require.ErrorContains(t, s.Scrape().Error, "no accessible")
+	require.ErrorContains(t, s.Scrape().Error, "blocking requests: Forbidden")
 	s.client.Transport = injuryTransport(func(*http.Request) (int, []byte) { return 200, []byte("invalid") })
 	require.Error(t, s.Scrape().Error)
 	_, err := latestReportURL([]byte("no reports"))
@@ -104,6 +111,70 @@ func TestInjuryArchiveFailures(t *testing.T) {
 	url, err := latestReportURL([]byte("Injury-Report_2026-02-10_11_45PM.pdf Injury-Report_2026-02-11_12_00AM.pdf"))
 	require.NoError(t, err)
 	require.Equal(t, reportBase+"Injury-Report_2026-02-11_12_00AM.pdf", url)
+}
+
+func TestInjuryDatesWithoutReports(t *testing.T) {
+	game := func(league, season string) []byte {
+		card := scheduleCard("0022400001", "GSW", "UTA", "2025-06-05T23:00:00Z")
+		card = strings.Replace(card, `"seasonType":"Regular Season"`, fmt.Sprintf(`"leagueId":%q,"seasonType":%q`, league, season), 1)
+		return schedulePage(card)
+	}
+	// The 2026 All-Star tournament had two games between the same teams.
+	allStar := bytes.Replace(game("00", "All-Star"), []byte(`"cards":[`), []byte(`"cards":[`+strings.Replace(scheduleCard("0022400002", "GSW", "UTA", "2025-06-05T22:00:00Z"), `"seasonType":"Regular Season"`, `"leagueId":"00","seasonType":"All-Star"`, 1)+","), 1)
+	for name, tc := range map[string]struct {
+		games map[string][]byte
+		want  string
+	}{
+		"no games":          {nil, ""},
+		"summer league":     {map[string][]byte{"2025-06-05": game("15", "Summer League")}, ""},
+		"preseason":         {map[string][]byte{"2025-06-05": game("00", "Preseason")}, ""},
+		"all-star":          {map[string][]byte{"2025-06-05": allStar}, ""},
+		"two days later":    {map[string][]byte{"2025-06-08": game("00", "Playoffs")}, ""},
+		"game that day":     {map[string][]byte{"2025-06-05": game("00", "Playoffs")}, "scheduled on 2025-06-05"},
+		"game the next day": {map[string][]byte{"2025-06-07": game("00", "Playoffs")}, "scheduled on 2025-06-07"},
+		"schedule error":    {map[string][]byte{"2025-06-06": []byte("invalid")}, "NBA schedule for 2025-06-06"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			isolatedSite(t)
+			s := NewInjuriesScraper(WithInjuriesDate("2025-06-05"), WithInjuriesEndDate("2025-06-06"))
+			s.FetchAttempts = 1
+			s.Init()
+			defer s.Close()
+			s.reportInterval = 0
+			s.client.Transport = injuryTransport(func(r *http.Request) (int, []byte) {
+				if strings.HasPrefix(r.URL.String(), reportBase) {
+					return 404, nil
+				}
+				body := tc.games[r.URL.Query().Get("date")]
+				if body == nil {
+					body = schedulePage()
+				}
+				// Later dates use the JSON route, which returns only the props.
+				if strings.HasPrefix(r.URL.Path, "/_next/data/") {
+					_, body, _ = bytes.Cut(body, []byte(`"props":`))
+					body = bytes.TrimSuffix(body, []byte("}</script>"))
+				}
+				return 200, body
+			})
+			out := s.Scrape()
+			require.Empty(t, out.Output)
+			if tc.want == "" {
+				require.NoError(t, out.Error)
+				return
+			}
+			require.ErrorContains(t, out.Error, "no accessible")
+			require.ErrorContains(t, out.Error, tc.want)
+		})
+	}
+}
+
+func TestInjuryFutureDates(t *testing.T) {
+	now := time.Now().In(eastern)
+	today, future := now.Format(time.DateOnly), now.AddDate(0, 0, 2).Format(time.DateOnly)
+	require.ErrorContains(t, NewInjuriesScraper(WithInjuriesDate(future)).Validate(), future+" is in the future")
+	_, end, err := NewInjuriesScraper(WithInjuriesDate("2025-06-05"), WithInjuriesEndDate(future)).dateRange()
+	require.NoError(t, err)
+	require.Equal(t, today, end.Format(time.DateOnly))
 }
 
 func TestInjuryReportFilenames(t *testing.T) {

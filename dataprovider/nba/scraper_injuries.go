@@ -74,6 +74,7 @@ func (s *InjuriesScraper) Validate() error {
 }
 
 // dateRange returns the inclusive [start, end] range (end == start if EndDate is unset).
+// Future dates have no reports yet, so start must not be one and end stops at today.
 func (s *InjuriesScraper) dateRange() (time.Time, time.Time, error) {
 	if s.Date == "" {
 		return time.Time{}, time.Time{}, errors.New("NBA injuries requires Date or Latest (EndDate requires Date)")
@@ -82,15 +83,24 @@ func (s *InjuriesScraper) dateRange() (time.Time, time.Time, error) {
 	if err != nil {
 		return time.Time{}, time.Time{}, fmt.Errorf("invalid Date: %w", err)
 	}
-	if s.EndDate == "" {
-		return start, start, nil
+	end := start
+	if s.EndDate != "" {
+		if end, err = util.DateStrToTime(s.EndDate); err != nil {
+			return time.Time{}, time.Time{}, fmt.Errorf("invalid EndDate: %w", err)
+		}
+		if end.Before(start) {
+			return time.Time{}, time.Time{}, errors.New("EndDate must not be before Date")
+		}
 	}
-	end, err := util.DateStrToTime(s.EndDate)
+	today, err := util.DateStrToTime(time.Now().In(eastern).Format(time.DateOnly))
 	if err != nil {
-		return time.Time{}, time.Time{}, fmt.Errorf("invalid EndDate: %w", err)
+		return time.Time{}, time.Time{}, err
 	}
-	if end.Before(start) {
-		return time.Time{}, time.Time{}, errors.New("EndDate must not be before Date")
+	if start.After(today) {
+		return time.Time{}, time.Time{}, fmt.Errorf("NBA injury reports are not published yet: Date %s is in the future", start.Format(time.DateOnly))
+	}
+	if end.After(today) {
+		end = today
 	}
 	return start, end, nil
 }
@@ -139,7 +149,10 @@ func reportURLs(date time.Time) []string {
 	return urls
 }
 
-var errMissingReport = errors.New("archive URL unavailable")
+// missingReportError holds the HTTP status of an archive URL with no report.
+type missingReportError string
+
+func (e missingReportError) Error() string { return "no report at archive URL: " + string(e) }
 
 func (s *InjuriesScraper) download(url string) ([]byte, error) {
 	attempts := s.FetchAttempts
@@ -171,9 +184,12 @@ func (s *InjuriesScraper) download(url string) ([]byte, error) {
 			_ = resp.Body.Close()
 			missing := resp.StatusCode == http.StatusNotFound || (resp.StatusCode == http.StatusForbidden && strings.Contains(content, "xml"))
 			if strings.HasPrefix(url, reportBase) && missing {
-				return nil, fmt.Errorf("%w: %s", errMissingReport, resp.Status)
+				return nil, missingReportError(resp.Status)
 			}
 			err = errors.New(resp.Status)
+			if strings.HasPrefix(url, reportBase) && resp.StatusCode == http.StatusForbidden {
+				err = fmt.Errorf("NBA injury archive is blocking requests: %s", resp.Status)
+			}
 			if resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
 				break
 			}
@@ -217,8 +233,9 @@ func (s *InjuriesScraper) reports(urls []string, day string) ([]model.Injury, in
 		}
 		pull := time.Now().UTC()
 		data, err := s.download(url)
-		if !s.Latest && errors.Is(err, errMissingReport) {
-			slog.Debug("NBA archive URL unavailable", "url", url, "error", err)
+		var missing missingReportError
+		if !s.Latest && errors.As(err, &missing) {
+			slog.Debug("No NBA injury report at this time slot", "url", url, "status", string(missing))
 			continue
 		}
 		if err != nil {
@@ -231,6 +248,7 @@ func (s *InjuriesScraper) reports(urls []string, day string) ([]model.Injury, in
 		if !s.Latest && report.timestamp.In(eastern).Format(time.DateOnly) != day {
 			return nil, 0, 0, fmt.Errorf("unexpected publication date in %s", url)
 		}
+		slog.Debug("Retrieved NBA injury report", "url", url, "report_timestamp", report.timestamp, "players", len(report.players))
 		rows = append(rows, report.players...)
 		retrieved++
 	}
@@ -295,10 +313,10 @@ func (s *InjuriesScraper) Scrape() (out sportscrape.MatchupOutput[model.Injury])
 				return
 			}
 		}
-	}
-	if retrieved == 0 {
-		out.Error = errors.New("no accessible NBA injury reports for requested dates (archive returned HTTP 403 or 404)")
-		return
+		if retrieved == 0 {
+			out.Error = s.checkNoReports(start, end)
+			return
+		}
 	}
 	for _, game := range slices.Sorted(maps.Keys(games.skipped)) {
 		slog.Warn("Skipping NBA injuries for unscheduled game", "game", game, "rows", games.skipped[game])
