@@ -19,12 +19,26 @@ type injuryPage struct {
 
 var (
 	// Some rotated reports end with a page that only has a title and footer.
-	blankPage     = regexp.MustCompile(`^Page[0-9]+of[0-9]*$`)
-	reportHeader  = regexp.MustCompile(`^InjuryReport:([0-9]{2}/[0-9]{2}/[0-9]{2})([0-9]{2}:[0-9]{2}[AP]M)`)
+	blankPage    = regexp.MustCompile(`^Page[0-9]+of[0-9]*$`)
+	reportHeader = regexp.MustCompile(`^InjuryReport:([0-9]{2}/[0-9]{2}/[0-9]{2})([0-9]{2}:[0-9]{2}[AP]M)`)
+
 	modernColumns = []string{"GameDate", "GameTime", "Matchup", "Team", "PlayerName", "CurrentStatus", "Reason"}
-	// Reports from late 2019 use the modern columns plus the previous status.
+	legacyColumns = []string{"GameDate", "GameTime", "Matchup", "Team", "PlayerName", "Category", "Reason", "CurrentStatus", "PreviousStatus"}
+	// Reports from late 2019 changed columns several times before the modern
+	// layout settled. All of them are reported as transitional.
 	transitionalColumns = append(slices.Clone(modernColumns), "PreviousStatus")
-	legacyColumns       = []string{"GameDate", "GameTime", "Matchup", "Team", "PlayerName", "Category", "Reason", "CurrentStatus", "PreviousStatus"}
+	reasonFirstColumns  = []string{"GameDate", "GameTime", "Matchup", "Team", "PlayerName", "Reason", "CurrentStatus", "PreviousStatus"}
+	// PreviousReason is not exported. Only four reports have it, and it
+	// nearly always repeats the current reason.
+	previousReasonColumns = append(slices.Clone(transitionalColumns), "PreviousReason")
+	// Layouts are matched by prefix, so a longer layout must come first.
+	injuryLayouts = []injuryLayout{
+		{"legacy", legacyColumns},
+		{"transitional", reasonFirstColumns},
+		{"transitional", previousReasonColumns},
+		{"transitional", transitionalColumns},
+		{"modern", modernColumns},
+	}
 )
 
 // All distances are PDF points. Older tables start about one point left of
@@ -35,6 +49,11 @@ const (
 	wordGap           = 1
 )
 
+type injuryLayout struct {
+	format  string
+	columns []string
+}
+
 type injuryRow struct {
 	page  int
 	cells []string
@@ -42,7 +61,7 @@ type injuryRow struct {
 
 type reportLayout struct {
 	timestamp time.Time
-	format    string
+	layout    injuryLayout
 	starts    []float64
 	rows      []injuryRow
 	cells     []strings.Builder
@@ -108,18 +127,15 @@ func (t *reportLayout) appendPage(p injuryPage, page, total int) error {
 	if rotated && page > 1 && blankPage.MatchString(text[start:]) {
 		return nil
 	}
-	columns := modernColumns
-	format := "modern"
-	if strings.HasPrefix(text[start:], strings.Join(legacyColumns, "")) {
-		columns, format = legacyColumns, "legacy"
-	} else if strings.HasPrefix(text[start:], strings.Join(transitionalColumns, "")) {
-		columns, format = transitionalColumns, "transitional"
-	}
-	if strings.HasPrefix(text[start:], strings.Join(columns, "")) {
-		if page > 1 && format != t.format {
+	layout := slices.IndexFunc(injuryLayouts, func(l injuryLayout) bool {
+		return strings.HasPrefix(text[start:], strings.Join(l.columns, ""))
+	})
+	if layout >= 0 {
+		columns := injuryLayouts[layout].columns
+		if page > 1 && !slices.Equal(columns, t.layout.columns) {
 			return fmt.Errorf("inconsistent report layout")
 		}
-		t.format = format
+		t.layout = injuryLayouts[layout]
 		t.starts = t.starts[:0]
 		for _, label := range columns {
 			x := p.glyphs[offsets[start]].X - columnAllowance

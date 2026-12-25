@@ -21,6 +21,10 @@ import (
 const reportBase = "https://ak-static.cms.nba.com/referee/injury/"
 const reportIndex = "https://www.nba.com/players/injury-report"
 
+// The cells in this published PDF are shifted out of their columns, so its
+// rows cannot be read reliably.
+const garbledReport = reportBase + "Injury-Report_2019-11-13_03PM.pdf"
+
 // InjuriesScraper returns all rows from official NBA reports in publication order.
 type InjuriesScraper struct {
 	Scraper
@@ -201,6 +205,10 @@ func (s *InjuriesScraper) reports(urls []string, day string) ([]model.Injury, in
 	var rows []model.Injury
 	retrieved := 0
 	for i, url := range urls {
+		if url == garbledReport {
+			slog.Warn("Skipping garbled NBA injury report", "url", url)
+			continue
+		}
 		// The archive blocks clients that send requests too quickly.
 		if i > 0 {
 			time.Sleep(s.reportInterval)
