@@ -31,15 +31,15 @@ func TestNBAInjuryFlags(t *testing.T) {
 
 func TestNBAInjuryExports(t *testing.T) {
 	name := "Tony Bradley"
-	id := int64(1610612754)
-	rows := []model.Injury{{PlayerName: name, TeamID: &id}, {PlayerName: name}}
+	previous := "Questionable"
+	rows := []model.Injury{{PlayerName: name, TeamID: 1610612754, PreviousStatus: &previous}, {PlayerName: name}}
 	for _, format := range []string{"jsonl", "parquet"} {
 		path := t.TempDir() + "/injuries." + format
 		require.NoError(t, exporters.BuildAndWrite(context.Background(), path, format, exporters.S3Config{}, rows))
 		if format == "jsonl" {
 			b, err := os.ReadFile(path)
 			require.NoError(t, err)
-			require.Contains(t, string(b), `"team_id":null`)
+			require.Contains(t, string(b), `"previous_status":null`)
 			continue
 		}
 		f, err := local.NewLocalFileReader(path)

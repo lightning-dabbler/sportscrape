@@ -106,10 +106,11 @@ func TestInjuryTransitionalLayout(t *testing.T) {
 	require.Len(t, report.players, 2)
 	a := report.players[0]
 	require.Equal(t, "transitional", a.ReportFormat)
-	require.Equal(t, "Available", *a.CurrentStatus)
+	require.Equal(t, "Available", a.CurrentStatus)
 	require.Equal(t, "Probable", *a.PreviousStatus)
 	require.Equal(t, "Injury/Illness", *a.Category)
 	require.Equal(t, "Left thumb; sprain", *a.Reason)
+	require.Equal(t, "Injury/Illness - Left thumb; sprain", a.RawReason)
 	require.Nil(t, report.players[1].PreviousStatus)
 }
 

@@ -127,6 +127,40 @@ func TestNBAInitialization(t *testing.T) {
 	require.ErrorContains(t, base.initErr, "BoxScoreType")
 }
 
+// An unreadable tipoff must fail the scrape, not return an empty success.
+func TestMatchupUnreadableTipoff(t *testing.T) {
+	page := schedulePage(
+		scheduleCard("0022300570", "GSW", "UTA", "2024-01-18T02:00:00Z"),
+		scheduleCard("0022300571", "LAL", "DAL", "first"),
+		scheduleCard("0022300572", "NYK", "BOS", "second"),
+	)
+	transport := injuryTransport(func(*http.Request) (int, []byte) { return 200, page })
+	check := func(t *testing.T, err error, failed, rows int) {
+		t.Helper()
+		require.ErrorContains(t, err, "NBA game 0022300571")
+		require.Equal(t, 2, failed)
+		require.Zero(t, rows)
+	}
+	t.Run("matchup", func(t *testing.T) {
+		isolatedSite(t)
+		s := NewMatchupScraper(WithMatchupDate("2024-01-17"), WithMatchupTimeout(time.Second))
+		s.Init()
+		defer s.Close()
+		s.client.Transport = transport
+		out := s.Scrape()
+		check(t, out.Error, int(out.Context.Errors), len(out.Output))
+	})
+	t.Run("matchup periods", func(t *testing.T) {
+		isolatedSite(t)
+		s := NewMatchupPeriodsScraper(WithMatchupPeriodsDate("2024-01-17"), WithMatchupPeriodsTimeout(time.Second))
+		s.Init()
+		defer s.Close()
+		s.client.Transport = transport
+		out := s.Scrape()
+		check(t, out.Error, int(out.Context.Errors), len(out.Output))
+	})
+}
+
 // Set NBA_BENCH_JSON to a local Next.js advanced box score response to
 // benchmark a real payload. The default fixture keeps this benchmark offline.
 func BenchmarkBoxScorePage(b *testing.B) {

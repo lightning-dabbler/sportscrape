@@ -3,7 +3,11 @@
 package wnba
 
 import (
+	"fmt"
+	"io"
+	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +36,42 @@ func TestInvalidConfiguration(t *testing.T) {
 	require.NoError(t, box.initErr)
 	box.Close()
 	box.Close()
+}
+
+type scheduleTransport string
+
+func (body scheduleTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{Request: r, StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
+}
+
+// An unreadable date must fail the scrape, not return an empty success.
+func TestMatchupUnreadableDates(t *testing.T) {
+	old := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = old })
+	const day, tipoff = "08/03/2026 00:00:00", "2026-08-04T01:00:00Z"
+	for _, tc := range []struct{ name, day, tipoff, want string }{
+		{"valid", day, tipoff, ""},
+		{"tipoff", day, "invalid", "WNBA game 2"},
+		{"schedule date", "invalid", tipoff, "WNBA schedule date"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			http.DefaultTransport = scheduleTransport(fmt.Sprintf(`{"leagueSchedule":{"seasonYear":"2026","gameDates":[
+				{"gameDate":%q,"games":[{"gameId":"1","gameDateTimeUTC":%q}]},
+				{"gameDate":%q,"games":[{"gameId":"2","gameDateTimeUTC":%q}]}]}}`, day, tipoff, tc.day, tc.tipoff))
+			s := NewMatchupScraper(WithMatchupDate("2026-08-03"))
+			s.Init()
+			defer s.Close()
+			out := s.Scrape()
+			if tc.want == "" {
+				require.NoError(t, out.Error)
+				require.Len(t, out.Output, 2)
+				return
+			}
+			require.ErrorContains(t, out.Error, tc.want)
+			require.EqualValues(t, 1, out.Context.Errors)
+			require.Empty(t, out.Output)
+		})
+	}
 }
 
 func TestPeriodQueries(t *testing.T) {

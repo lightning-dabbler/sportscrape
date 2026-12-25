@@ -615,8 +615,6 @@ func ExampleInjuriesScraper() {
 		return
 	}
 	for _, row := range reports {
-		if row.CurrentStatus != nil {
-			fmt.Println(row.ReportTimestamp, row.Matchup, row.PlayerName, *row.CurrentStatus)
-		}
+		fmt.Println(row.ReportTimestamp, row.Matchup, row.PlayerName, row.CurrentStatus)
 	}
 }

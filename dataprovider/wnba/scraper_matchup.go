@@ -109,6 +109,9 @@ func (ms *MatchupScraper) Scrape() sportscrape.MatchupOutput[model.Matchup] {
 			bucketDate, err := time.Parse("01/02/2006 15:04:05", bucket.GameDate)
 			if err != nil {
 				context.Errors++
+				if output.Error == nil {
+					output.Error = fmt.Errorf("WNBA schedule date: %w", err)
+				}
 				continue
 			}
 			if bucketDate.Before(start) || bucketDate.After(end) {
@@ -118,6 +121,9 @@ func (ms *MatchupScraper) Scrape() sportscrape.MatchupOutput[model.Matchup] {
 				eventTs, err := util.RFC3339ToTime(game.GameDateTimeUTC)
 				if err != nil {
 					context.Errors++
+					if output.Error == nil {
+						output.Error = fmt.Errorf("WNBA game %s: %w", game.GameID, err)
+					}
 					continue
 				}
 				matchup := model.Matchup{

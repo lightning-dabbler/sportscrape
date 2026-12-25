@@ -34,7 +34,13 @@ func TestInjuriesScraper(t *testing.T) {
 			seen[k] = true
 			require.NotEmpty(t, r.PlayerName)
 			require.NotEmpty(t, r.RawPlayerName)
-			require.NotNil(t, r.CurrentStatus)
+			require.NotEmpty(t, r.CurrentStatus)
+			require.NotEmpty(t, r.RawReason)
+			require.NotEmpty(t, r.SeasonYear)
+			require.NotEmpty(t, r.SeasonType)
+			require.NotZero(t, r.HomeTeamID)
+			require.NotZero(t, r.AwayTeamID)
+			require.Contains(t, []int64{r.HomeTeamID, r.AwayTeamID}, r.TeamID)
 			require.False(t, r.ReportTimestamp.IsZero())
 		}
 		return rows
