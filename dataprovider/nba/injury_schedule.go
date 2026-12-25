@@ -69,30 +69,47 @@ func (g *injuryGames) match(rows []model.Injury) ([]model.Injury, error) {
 			g.skipped[a.GameDate+" "+a.Matchup]++
 			continue
 		}
-		matchInjury(&a, m)
+		if err := matchInjury(&a, m); err != nil {
+			return nil, err
+		}
 		matched = append(matched, a)
 	}
 	return matched, nil
 }
 
-func matchInjury(a *model.Injury, m model.Matchup) {
-	a.EventID = m.EventID
-	a.EventTime = m.EventTime
-	a.EventTimeParquet = m.EventTimeParquet
-	a.SeasonType = optional(m.SeasonType)
-	a.SeasonYear = optional(m.SeasonYear)
-	if m.HomeTeamID > 0 {
-		a.HomeTeamID = &m.HomeTeamID
+// matchInjury copies the game's identifiers to a report row. Every row needs
+// them, so an incomplete game or an unrecognized team is an error.
+func matchInjury(a *model.Injury, m model.Matchup) error {
+	var missing string
+	switch {
+	case m.SeasonYear == "":
+		missing = "season year"
+	case m.SeasonType == "":
+		missing = "season type"
+	case m.HomeTeamID <= 0:
+		missing = "home team ID"
+	case m.AwayTeamID <= 0:
+		missing = "away team ID"
 	}
-	if m.AwayTeamID > 0 {
-		a.AwayTeamID = &m.AwayTeamID
+	if missing != "" {
+		return fmt.Errorf("NBA schedule for %s: missing %s for %s", a.GameDate, missing, a.Matchup)
 	}
 	switch {
 	case m.HomeTeam != "" && strings.HasSuffix(a.Team, m.HomeTeam):
-		a.TeamID = a.HomeTeamID
+		a.TeamID = m.HomeTeamID
 	case m.AwayTeam != "" && strings.HasSuffix(a.Team, m.AwayTeam):
-		a.TeamID = a.AwayTeamID
+		a.TeamID = m.AwayTeamID
+	default:
+		return fmt.Errorf("NBA injury report team %q does not match %s on %s", a.Team, a.Matchup, a.GameDate)
 	}
+	a.EventID = m.EventID
+	a.EventTime = m.EventTime
+	a.EventTimeParquet = m.EventTimeParquet
+	a.SeasonYear = m.SeasonYear
+	a.SeasonType = m.SeasonType
+	a.HomeTeamID = m.HomeTeamID
+	a.AwayTeamID = m.AwayTeamID
+	return nil
 }
 
 // A report cannot distinguish teammates who share a name. Keep both rows.
