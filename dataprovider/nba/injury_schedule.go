@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
 )
@@ -49,6 +50,27 @@ func (s *InjuriesScraper) schedule(day string) (schedule, error) {
 		return nil, fmt.Errorf("NBA schedule for %s: %w", day, err)
 	}
 	return games, nil
+}
+
+// checkNoReports returns an error if games were scheduled in a range without
+// any reports. The archive cannot tell unpublished reports from missing ones.
+// Reports also cover the next day's games. Summer League and preseason games
+// do not need reports.
+func (s *InjuriesScraper) checkNoReports(start, end time.Time) error {
+	for d := start; !d.After(end.AddDate(0, 0, 1)); d = d.AddDate(0, 0, 1) {
+		day := d.Format(time.DateOnly)
+		games, err := s.schedule(day)
+		if err != nil {
+			return fmt.Errorf("no accessible NBA injury reports for requested dates: %w", err)
+		}
+		for _, m := range games {
+			if m.LeagueID == "00" && m.SeasonType != "Preseason" {
+				return fmt.Errorf("no accessible NBA injury reports for requested dates, but games were scheduled on %s (archive returned HTTP 403 or 404)", day)
+			}
+		}
+	}
+	slog.Warn("No NBA injury reports or games for requested dates", "start", start.Format(time.DateOnly), "end", end.Format(time.DateOnly))
+	return nil
 }
 
 // match returns the rows of scheduled games. The matchup feed removes a
