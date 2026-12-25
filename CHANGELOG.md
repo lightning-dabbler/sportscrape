@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.17.0] - 2026-12-24
 ### Fixed
 - The NBA `matchup` and `matchup-periods` feeds now return an error when a game has an unreadable tipoff time. Previously they dropped every game for that date and reported success. Box score and play-by-play commands, which use the `matchup` feed, now fail as well instead of exporting nothing (#194)
+### Changed
+- **Breaking for Go callers of the NBA `injuries` feed:** `SeasonYear`, `SeasonType`, `HomeTeamID`, `AwayTeamID`, `TeamID`, `CurrentStatus` and `RawReason` are now plain values instead of pointers. Their Parquet columns are now required. JSON output is unchanged (#193)
+
+### Fixed
+- NBA `injuries` exports now fail instead of writing a null `team_id` when a report's team name does not match either team in the game (#193)
 
 ## [1.16.0] - 2026-12-24
 ### Added
