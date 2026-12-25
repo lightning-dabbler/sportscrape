@@ -68,7 +68,7 @@ func TestInjuryScheduleErrors(t *testing.T) {
 		want   string
 	}{
 		"unavailable":      {403, nil, "403"},
-		"unreadable game":  {200, schedulePage(game, scheduleCard("0022300571", "LAL", "DAL", "invalid")), "1 unreadable game(s)"},
+		"unreadable game":  {200, schedulePage(game, scheduleCard("0022300571", "LAL", "DAL", "invalid")), "NBA game 0022300571"},
 		"duplicate game":   {200, schedulePage(game, game), "duplicate game GSW@UTA"},
 		"missing event ID": {200, schedulePage(scheduleCard("", "GSW", "UTA", tipoff)), "missing event ID"},
 	} {

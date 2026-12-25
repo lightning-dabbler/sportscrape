@@ -34,9 +34,6 @@ func (s *InjuriesScraper) schedule(day string) (schedule, error) {
 	defer ms.Close()
 	result := ms.Scrape()
 	err := result.Error
-	if err == nil && result.Context.Errors > 0 {
-		err = fmt.Errorf("%d unreadable game(s)", result.Context.Errors)
-	}
 	games := schedule{}
 	for _, m := range result.Output {
 		key := m.AwayTeamAbbreviation + "@" + m.HomeTeamAbbreviation

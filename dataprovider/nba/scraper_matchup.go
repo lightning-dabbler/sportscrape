@@ -1,6 +1,7 @@
 package nba
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/lightning-dabbler/sportscrape"
@@ -59,7 +60,6 @@ func (ms *MatchupScraper) Scrape() sportscrape.MatchupOutput[model.Matchup] {
 	var jsonPayload jsonresponse.MatchupJSON
 	output := sportscrape.MatchupOutput[model.Matchup]{}
 	context := sportscrape.MatchupContext{}
-	var firstErr error
 	url, err := ms.URL()
 	if err != nil {
 		output.Error = err
@@ -83,9 +83,8 @@ func (ms *MatchupScraper) Scrape() sportscrape.MatchupOutput[model.Matchup] {
 		eventTs, err := util.RFC3339ToTime(cardData.CardData.EventTime)
 		if err != nil {
 			context.Errors += 1
-			if firstErr != nil {
-				firstErr = err
-				output.Error = firstErr
+			if output.Error == nil {
+				output.Error = fmt.Errorf("NBA game %s: %w", cardData.CardData.EventID, err)
 			}
 			continue
 		}

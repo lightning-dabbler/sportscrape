@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ## [1.17.0] - 2026-12-24
+### Fixed
+- The NBA `matchup` and `matchup-periods` feeds now return an error when a game has an unreadable tipoff time. Previously they dropped every game for that date and reported success. Box score and play-by-play commands, which use the `matchup` feed, now fail as well instead of exporting nothing (#194)
 
 ## [1.16.0] - 2026-12-24
 ### Added
