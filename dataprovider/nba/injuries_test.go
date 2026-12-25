@@ -126,6 +126,7 @@ func TestInjuryDatesWithoutReports(t *testing.T) {
 		"no games":          {nil, ""},
 		"summer league":     {map[string][]byte{"2025-06-05": game("15", "Summer League")}, ""},
 		"preseason":         {map[string][]byte{"2025-06-05": game("00", "Preseason")}, ""},
+		"all-star":          {map[string][]byte{"2025-06-05": game("00", "All-Star")}, ""},
 		"two days later":    {map[string][]byte{"2025-06-08": game("00", "Playoffs")}, ""},
 		"game that day":     {map[string][]byte{"2025-06-05": game("00", "Playoffs")}, "scheduled on 2025-06-05"},
 		"game the next day": {map[string][]byte{"2025-06-07": game("00", "Playoffs")}, "scheduled on 2025-06-07"},

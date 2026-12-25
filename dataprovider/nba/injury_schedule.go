@@ -54,8 +54,8 @@ func (s *InjuriesScraper) schedule(day string) (schedule, error) {
 
 // checkNoReports returns an error if games were scheduled in a range without
 // any reports. The archive cannot tell unpublished reports from missing ones.
-// Reports also cover the next day's games. Summer League and preseason games
-// do not need reports.
+// Reports also cover the next day's games. Summer League, preseason and
+// All-Star games do not always have reports, so they do not count.
 func (s *InjuriesScraper) checkNoReports(start, end time.Time) error {
 	for d := start; !d.After(end.AddDate(0, 0, 1)); d = d.AddDate(0, 0, 1) {
 		day := d.Format(time.DateOnly)
@@ -64,7 +64,7 @@ func (s *InjuriesScraper) checkNoReports(start, end time.Time) error {
 			return fmt.Errorf("no accessible NBA injury reports for requested dates: %w", err)
 		}
 		for _, m := range games {
-			if m.LeagueID == "00" && m.SeasonType != "Preseason" {
+			if m.LeagueID == "00" && m.SeasonType != "Preseason" && m.SeasonType != "All-Star" {
 				return fmt.Errorf("no accessible NBA injury reports for requested dates, but games were scheduled on %s (archive returned HTTP 403 or 404)", day)
 			}
 		}

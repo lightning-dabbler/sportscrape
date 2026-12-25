@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.17.1] - 2026-12-25
 ### Changed
-- NBA `injuries` exports now succeed with no rows when the requested dates have no reports and no games, such as in the offseason. Summer League and preseason games don't count. If games were scheduled on those dates or the day after, the export still fails, and the error names the game date (#198)
+- NBA `injuries` exports now succeed with no rows when the requested dates have no reports and no games, such as in the offseason. Summer League, preseason and All-Star games don't count. If games were scheduled on those dates or the day after, the export still fails, and the error names the game date (#198)
 - NBA `injuries` exports now fail immediately when `--date` is in the future. An `--end-date` in the future stops at today, Eastern time (#198)
 - NBA `injuries` debug logs now include each retrieved report, and missing reports no longer read like errors. If the NBA archive blocks requests, the error says so (#198)
 
