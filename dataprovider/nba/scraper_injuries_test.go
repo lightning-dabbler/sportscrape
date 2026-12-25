@@ -78,4 +78,11 @@ func TestInjuriesScraper(t *testing.T) {
 		}
 		require.Equal(t, 5, rivers)
 	})
+	t.Run("previous reason layout", func(t *testing.T) {
+		rows := run(t, WithInjuriesDate("2019-12-17"))
+		require.NotEmpty(t, rows)
+		for _, r := range rows {
+			require.Equal(t, "transitional", r.ReportFormat)
+		}
+	})
 }

@@ -4,6 +4,7 @@ package nba
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -86,32 +87,57 @@ func TestInjuryLayout(t *testing.T) {
 	require.ErrorContains(t, err, "column position")
 }
 
-// Late 2019 reports add the previous status after the modern columns.
-func TestInjuryTransitionalLayout(t *testing.T) {
-	page := injuryPage{rotation: 90, glyphs: []pdf.Text{{S: "InjuryReport:11/20/1901:30PM"}}}
-	add := func(col int, y float64, s string) {
-		page.glyphs = append(page.glyphs, pdf.Text{X: -y, Y: float64(20 + 100*col), S: s})
+// Late 2019 reports used three layouts between the legacy and modern ones.
+func TestInjuryTransitionalLayouts(t *testing.T) {
+	table := func(columns []string, rows ...map[string]string) injuryPage {
+		page := injuryPage{rotation: 90, glyphs: []pdf.Text{{S: "InjuryReport:11/20/1901:30PM"}}}
+		add := func(col int, y float64, s string) {
+			page.glyphs = append(page.glyphs, pdf.Text{X: -y, Y: float64(20 + 100*col), S: s})
+		}
+		for i, label := range columns {
+			add(i, -64, label)
+		}
+		for j, row := range rows {
+			for i, label := range columns {
+				if row[label] != "" {
+					add(i, float64(-83-18*j), row[label])
+				}
+			}
+		}
+		return page
 	}
-	for i, label := range transitionalColumns {
-		add(i, -64, label)
+	for name, columns := range map[string][]string{
+		"previous status": transitionalColumns,
+		"reason first":    reasonFirstColumns,
+		"previous reason": previousReasonColumns,
+	} {
+		t.Run(name, func(t *testing.T) {
+			first := map[string]string{
+				"GameDate": "11/20/2019", "GameTime": "07:00 (ET)", "Matchup": "NYK@PHI", "Team": "New York Knicks", "PlayerName": "Barrett, RJ",
+				"CurrentStatus": "Available", "Reason": "Injury/Illness - Left thumb; sprain", "PreviousStatus": "Probable",
+			}
+			second := map[string]string{"PlayerName": "Rabb, Ivan", "CurrentStatus": "Out", "Reason": "G League - Two-Way", "PreviousStatus": "-"}
+			if slices.Contains(columns, "PreviousReason") {
+				first["PreviousReason"], second["PreviousReason"] = "Personal Reasons", "-"
+			}
+			page := table(columns, first, second)
+			report, err := parseInjuryPages([]injuryPage{page}, "url", time.Time{})
+			require.NoError(t, err)
+			require.Len(t, report.players, 2)
+			a := report.players[0]
+			require.Equal(t, "transitional", a.ReportFormat)
+			require.Equal(t, "Available", a.CurrentStatus)
+			require.Equal(t, "Probable", *a.PreviousStatus)
+			require.Equal(t, "Injury/Illness", *a.Category)
+			require.Equal(t, "Left thumb; sprain", *a.Reason)
+			require.Equal(t, "Injury/Illness - Left thumb; sprain", a.RawReason)
+			require.Equal(t, "Out", report.players[1].CurrentStatus)
+			require.Nil(t, report.players[1].PreviousStatus)
+		})
 	}
-	for i, s := range []string{"11/20/2019", "07:00 (ET)", "NYK@PHI", "New York Knicks", "Barrett, RJ", "Available", "Injury/Illness - Left thumb; sprain", "Probable"} {
-		add(i, -83, s)
-	}
-	for i, s := range []string{"Rabb, Ivan", "Out", "G League - Two-Way", "-"} {
-		add(4+i, -101, s)
-	}
-	report, err := parseInjuryPages([]injuryPage{page}, "url", time.Time{})
-	require.NoError(t, err)
-	require.Len(t, report.players, 2)
-	a := report.players[0]
-	require.Equal(t, "transitional", a.ReportFormat)
-	require.Equal(t, "Available", a.CurrentStatus)
-	require.Equal(t, "Probable", *a.PreviousStatus)
-	require.Equal(t, "Injury/Illness", *a.Category)
-	require.Equal(t, "Left thumb; sprain", *a.Reason)
-	require.Equal(t, "Injury/Illness - Left thumb; sprain", a.RawReason)
-	require.Nil(t, report.players[1].PreviousStatus)
+	player := map[string]string{"GameDate": "11/20/2019", "Matchup": "NYK@PHI", "Team": "New York Knicks", "PlayerName": "Barrett, RJ", "CurrentStatus": "Out", "Reason": "Rest"}
+	_, err := parseInjuryPages([]injuryPage{table(transitionalColumns, player), table(reasonFirstColumns, player)}, "url", time.Time{})
+	require.ErrorContains(t, err, "inconsistent report layout")
 }
 
 func TestInjuryBlankPage(t *testing.T) {
@@ -144,18 +170,22 @@ func TestInjuryNames(t *testing.T) {
 func TestInjuryEligibility(t *testing.T) {
 	base := model.Injury{ReportFormat: "modern"}
 	row := []string{"06/05/2025", "", "IND@OKC", "Pacers", "", "", "ALL PLAYERS AVAILABLE"}
-	player, err := parseInjuryRow(&base, row)
+	player, err := parseInjuryRow(&base, modernColumns, row)
+	require.NoError(t, err)
+	require.Nil(t, player)
+	row[6] = "NOT YET SUBMITTED NOT YET SUBMITTED"
+	player, err = parseInjuryRow(&base, modernColumns, row)
 	require.NoError(t, err)
 	require.Nil(t, player)
 	row[6] = "Injury/Illness"
-	_, err = parseInjuryRow(&base, row)
+	_, err = parseInjuryRow(&base, modernColumns, row)
 	require.ErrorContains(t, err, "missing player")
 	row[4] = "Example, Player"
 	row[5] = "Injury/Illness"
-	_, err = parseInjuryRow(&base, row)
+	_, err = parseInjuryRow(&base, modernColumns, row)
 	require.ErrorContains(t, err, "unexpected status")
 	row[5] = "Out"
-	player, err = parseInjuryRow(&base, row)
+	player, err = parseInjuryRow(&base, modernColumns, row)
 	require.NoError(t, err)
 	require.Equal(t, "Player Example", player.PlayerName)
 }

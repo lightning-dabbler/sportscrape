@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/lightning-dabbler/sportscrape/dataprovider/nba/model"
 )
@@ -25,17 +26,28 @@ func newInjuryGames(s *InjuriesScraper) *injuryGames {
 	return &injuryGames{scraper: s, schedules: map[string]schedule{}, skipped: map[string]int{}}
 }
 
-// An incomplete schedule must fail. Otherwise a scheduled game would look
-// postponed and its rows would be dropped.
-func (s *InjuriesScraper) schedule(day string) (schedule, error) {
+// matchups returns the games in the matchup feed for one date.
+func (s *InjuriesScraper) matchups(day string) ([]model.Matchup, error) {
 	ms := NewMatchupScraper(WithMatchupDate(day))
 	ms.Scraper = s.Scraper
 	ms.Init()
 	defer ms.Close()
 	result := ms.Scrape()
-	err := result.Error
+	if result.Error != nil {
+		return nil, fmt.Errorf("NBA schedule for %s: %w", day, result.Error)
+	}
+	return result.Output, nil
+}
+
+// An incomplete schedule must fail. Otherwise a scheduled game would look
+// postponed and its rows would be dropped.
+func (s *InjuriesScraper) schedule(day string) (schedule, error) {
+	matchups, err := s.matchups(day)
+	if err != nil {
+		return nil, err
+	}
 	games := schedule{}
-	for _, m := range result.Output {
+	for _, m := range matchups {
 		key := m.AwayTeamAbbreviation + "@" + m.HomeTeamAbbreviation
 		if _, exists := games[key]; exists {
 			err = errors.Join(err, fmt.Errorf("duplicate game %s", key))
@@ -49,6 +61,27 @@ func (s *InjuriesScraper) schedule(day string) (schedule, error) {
 		return nil, fmt.Errorf("NBA schedule for %s: %w", day, err)
 	}
 	return games, nil
+}
+
+// checkNoReports returns an error if games were scheduled in a range without
+// any reports. The archive cannot tell unpublished reports from missing ones.
+// Reports also cover the next day's games. Summer League, preseason and
+// All-Star games do not always have reports, so they do not count.
+func (s *InjuriesScraper) checkNoReports(start, end time.Time) error {
+	for d := start; !d.After(end.AddDate(0, 0, 1)); d = d.AddDate(0, 0, 1) {
+		day := d.Format(time.DateOnly)
+		games, err := s.matchups(day)
+		if err != nil {
+			return fmt.Errorf("no accessible NBA injury reports for requested dates: %w", err)
+		}
+		for _, m := range games {
+			if m.LeagueID == "00" && m.SeasonType != "Preseason" && m.SeasonType != "All-Star" {
+				return fmt.Errorf("no accessible NBA injury reports for requested dates, but games were scheduled on %s (archive returned HTTP 403 or 404)", day)
+			}
+		}
+	}
+	slog.Warn("No NBA injury reports or games for requested dates", "start", start.Format(time.DateOnly), "end", end.Format(time.DateOnly))
+	return nil
 }
 
 // match returns the rows of scheduled games. The matchup feed removes a

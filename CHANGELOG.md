@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-25
+### Changed
+- NBA `injuries` exports now succeed with no rows when the requested dates have no reports and no games, such as in the offseason. Summer League, preseason and All-Star games don't count. If games were scheduled on those dates or the day after, the export still fails, and the error names the game date (#198)
+- NBA `injuries` exports now fail immediately when `--date` is in the future. An `--end-date` in the future stops at today, Eastern time (#198)
+- NBA `injuries` debug logs now include each retrieved report, and missing reports no longer read like errors. If the NBA archive blocks requests, the error says so (#198)
+
+### Fixed
+- NBA `injuries` exports now read two more report layouts from late 2019 (November 15 to 19, and December 16 and 17) and All-Star break reports that repeat a "NOT YET SUBMITTED" notice. Previously, one such report failed the whole export (#197)
+- NBA `injuries` exports skip the 3 PM report from 2019-11-13 with a warning and count it in the skipped total, because its PDF has cells in the wrong columns. The other reports from that date are now exported (#197)
+
 ## [1.17.0] - 2026-12-24
 ### Changed
 - **Breaking for Go callers of the NBA `injuries` feed:** `SeasonYear`, `SeasonType`, `HomeTeamID`, `AwayTeamID`, `TeamID`, `CurrentStatus` and `RawReason` are now plain values instead of pointers. Their Parquet columns are now required. JSON output is unchanged (#193)
