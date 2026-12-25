@@ -87,6 +87,7 @@ func Run(cmd *cobra.Command, provider, league string) error {
 		return err
 	}
 
+	var latest bool
 	var date, year, feedstring, endDate string
 	var timeoutDuration time.Duration
 	var fetchAttempts int
@@ -137,7 +138,13 @@ func Run(cmd *cobra.Command, provider, league string) error {
 				return err
 			}
 		}
-		if provider == "wnba" {
+		if provider == "nba" {
+			latest, err = cmd.Flags().GetBool("latest")
+			if err != nil {
+				return err
+			}
+		}
+		if provider == "wnba" || provider == "nba" {
 			// --end-date
 			endDate, err = cmd.Flags().GetString("end-date")
 			if err != nil {
@@ -262,6 +269,7 @@ func Run(cmd *cobra.Command, provider, league string) error {
 		}
 	case "nba":
 		e = &feed.NBAExtractor{
+			Latest: latest, EndDate: endDate,
 			Feed:              feedstring,
 			Date:              date,
 			FetchAttempts:     fetchAttempts,

@@ -60,6 +60,7 @@ var (
 
 	// NBA
 	NBA                      Provider = "nba"
+	NBAInjuries              Feed     = Feed(string(NBA) + " injuries")
 	NBAMatchup               Feed     = Feed(string(NBA) + " matchup")
 	NBAMatchupPeriods        Feed     = Feed(string(NBA) + " matchup periods")
 	NBALiveBoxScore          Feed     = Feed(string(NBA) + " live box score")

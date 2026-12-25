@@ -318,6 +318,11 @@ var FeedDocs = []FeedDoc{
 
 	// NBA
 	{
+		Feed: sportscrape.NBAInjuries, Provider: sportscrape.NBA, Source: "https://www.nba.com", League: "NBA",
+		Description: "Injury report", Periods: "Publication snapshots",
+		ModelPath: "dataprovider/nba/model/injury.go", PointInTime: true,
+	},
+	{
 		Feed: sportscrape.NBAMatchup, Provider: sportscrape.NBA, Source: "https://www.nba.com", League: "NBA",
 		Description: "Matchup", Periods: "Live, Full",
 		ModelPath: "dataprovider/nba/model/matchup.go", PointInTime: true,

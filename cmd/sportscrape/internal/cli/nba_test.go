@@ -19,6 +19,8 @@ func TestCreateNBACmd(t *testing.T) {
 		flags := []string{
 			"feed",
 			"date",
+			"latest",
+			"end-date",
 			"concurrency",
 			"timeout",
 			"destination",
@@ -53,6 +55,8 @@ func TestCreateNBACmd(t *testing.T) {
 			{"aws-endpoint", ""},
 			{"destination", ""},
 			{"date", ""},
+			{"latest", "false"},
+			{"end-date", ""},
 			{"feed", ""},
 		}
 		for _, tc := range cases {

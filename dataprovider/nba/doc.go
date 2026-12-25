@@ -1,7 +1,16 @@
-// Package nba retrieves matchups, period scores, box scores and play-by-play
+// Package nba retrieves matchups, period scores, box scores, play-by-play and injury reports
 // from NBA.com over HTTP. It requires no browser.
 //
-// # Retrieval
+// # Injury reports
+//
+// NewInjuriesScraper reads official NBA PDFs by Eastern publication date.
+// Use WithInjuriesLatest alone, or WithInjuriesDate with an optional inclusive
+// WithInjuriesEndDate. Game dates can differ from the report date.
+// Rows are matched to the matchup feed by game date and teams, so event_id is
+// always set. The scraper fails if a schedule cannot be read. It skips games
+// missing from a schedule, such as postponed games, and logs a warning.
+//
+// # Matchup and game page retrieval
 //
 // The first request reads the requested page's __NEXT_DATA__ script. Its
 // props.pageProps contains the feed data, and buildId identifies NBA.com's

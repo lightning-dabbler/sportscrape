@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-24
+### Added
+- NBA `injuries` feed for the official injury report PDFs. Use `--latest` for the newest report, or `--date` with an optional `--end-date` for every report published on those Eastern dates. The composite key is `(event_id, report_timestamp, team, player_name)`. Games are matched to the matchup feed, and rows for postponed games are skipped with a warning (#191)
+
 ## [1.15.0] - 2026-12-23
 ### Fixed
 - NBA box score and play-by-play exports now warn and skip game pages that return a same-origin HTTP 303 redirect to `/games`. If any games redirect and the run yields neither records nor confirmed statistical coverage gaps, the CLI fails before export. Library callers can opt into skipping `nba.ErrGamePageUnavailable` through `SkipErrors` (#187)
