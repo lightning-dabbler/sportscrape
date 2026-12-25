@@ -119,6 +119,8 @@ func TestInjuryDatesWithoutReports(t *testing.T) {
 		card = strings.Replace(card, `"seasonType":"Regular Season"`, fmt.Sprintf(`"leagueId":%q,"seasonType":%q`, league, season), 1)
 		return schedulePage(card)
 	}
+	// The 2026 All-Star tournament had two games between the same teams.
+	allStar := bytes.Replace(game("00", "All-Star"), []byte(`"cards":[`), []byte(`"cards":[`+strings.Replace(scheduleCard("0022400002", "GSW", "UTA", "2025-06-05T22:00:00Z"), `"seasonType":"Regular Season"`, `"leagueId":"00","seasonType":"All-Star"`, 1)+","), 1)
 	for name, tc := range map[string]struct {
 		games map[string][]byte
 		want  string
@@ -126,7 +128,7 @@ func TestInjuryDatesWithoutReports(t *testing.T) {
 		"no games":          {nil, ""},
 		"summer league":     {map[string][]byte{"2025-06-05": game("15", "Summer League")}, ""},
 		"preseason":         {map[string][]byte{"2025-06-05": game("00", "Preseason")}, ""},
-		"all-star":          {map[string][]byte{"2025-06-05": game("00", "All-Star")}, ""},
+		"all-star":          {map[string][]byte{"2025-06-05": allStar}, ""},
 		"two days later":    {map[string][]byte{"2025-06-08": game("00", "Playoffs")}, ""},
 		"game that day":     {map[string][]byte{"2025-06-05": game("00", "Playoffs")}, "scheduled on 2025-06-05"},
 		"game the next day": {map[string][]byte{"2025-06-07": game("00", "Playoffs")}, "scheduled on 2025-06-07"},

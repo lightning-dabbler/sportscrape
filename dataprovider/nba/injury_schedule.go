@@ -26,17 +26,28 @@ func newInjuryGames(s *InjuriesScraper) *injuryGames {
 	return &injuryGames{scraper: s, schedules: map[string]schedule{}, skipped: map[string]int{}}
 }
 
-// An incomplete schedule must fail. Otherwise a scheduled game would look
-// postponed and its rows would be dropped.
-func (s *InjuriesScraper) schedule(day string) (schedule, error) {
+// matchups returns the games in the matchup feed for one date.
+func (s *InjuriesScraper) matchups(day string) ([]model.Matchup, error) {
 	ms := NewMatchupScraper(WithMatchupDate(day))
 	ms.Scraper = s.Scraper
 	ms.Init()
 	defer ms.Close()
 	result := ms.Scrape()
-	err := result.Error
+	if result.Error != nil {
+		return nil, fmt.Errorf("NBA schedule for %s: %w", day, result.Error)
+	}
+	return result.Output, nil
+}
+
+// An incomplete schedule must fail. Otherwise a scheduled game would look
+// postponed and its rows would be dropped.
+func (s *InjuriesScraper) schedule(day string) (schedule, error) {
+	matchups, err := s.matchups(day)
+	if err != nil {
+		return nil, err
+	}
 	games := schedule{}
-	for _, m := range result.Output {
+	for _, m := range matchups {
 		key := m.AwayTeamAbbreviation + "@" + m.HomeTeamAbbreviation
 		if _, exists := games[key]; exists {
 			err = errors.Join(err, fmt.Errorf("duplicate game %s", key))
@@ -59,7 +70,7 @@ func (s *InjuriesScraper) schedule(day string) (schedule, error) {
 func (s *InjuriesScraper) checkNoReports(start, end time.Time) error {
 	for d := start; !d.After(end.AddDate(0, 0, 1)); d = d.AddDate(0, 0, 1) {
 		day := d.Format(time.DateOnly)
-		games, err := s.schedule(day)
+		games, err := s.matchups(day)
 		if err != nil {
 			return fmt.Errorf("no accessible NBA injury reports for requested dates: %w", err)
 		}
