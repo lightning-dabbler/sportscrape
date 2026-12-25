@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -14,6 +15,9 @@ import (
 )
 
 var injuryMatchup = regexp.MustCompile("^[A-Z]{2,4}@[A-Z]{2,4}$")
+
+// The All-Star placeholder games repeat the notice in one row.
+var injuryNotice = regexp.MustCompile("^(NOT YET SUBMITTED|ALL PLAYERS AVAILABLE)( (NOT YET SUBMITTED|ALL PLAYERS AVAILABLE))*$")
 var eastern, _ = time.LoadLocation("America/New_York")
 
 func playerName(raw string) string {
@@ -76,12 +80,12 @@ func parseInjuryPages(pages []injuryPage, url string, pull time.Time) (injuryRep
 	}
 	report := injuryReport{timestamp: table.timestamp, players: make([]model.Injury, 0, len(table.rows))}
 	base := model.Injury{
-		ReportURL: url, ReportFormat: table.format,
+		ReportURL: url, ReportFormat: table.layout.format,
 		PullTimestamp: pull, PullTimestampParquet: pull.UnixMilli(),
 		ReportTimestamp: table.timestamp, ReportTimestampParquet: table.timestamp.UnixMilli(),
 	}
 	for i, row := range table.rows {
-		player, err := parseInjuryRow(&base, row.cells)
+		player, err := parseInjuryRow(&base, table.layout.columns, row.cells)
 		if err != nil {
 			return injuryReport{}, fmt.Errorf("%s page %d report row %d: %w", url, row.page, i+1, err)
 		}
@@ -94,7 +98,8 @@ func parseInjuryPages(pages []injuryPage, url string, pull time.Time) (injuryRep
 
 // The PDF omits repeated game/team cells. Update that context even for a
 // team notice, so the following team's rows still inherit the right game.
-func parseInjuryRow(base *model.Injury, r []string) (*model.Injury, error) {
+// Every layout starts with the same five columns. The rest are read by name.
+func parseInjuryRow(base *model.Injury, columns, r []string) (*model.Injury, error) {
 	if r[0] != "" {
 		d, err := time.Parse("01/02/2006", r[0])
 		if err != nil {
@@ -112,12 +117,9 @@ func parseInjuryRow(base *model.Injury, r []string) (*model.Injury, error) {
 	if base.GameDate == "" || !injuryMatchup.MatchString(base.Matchup) || base.Team == "" {
 		return nil, fmt.Errorf("invalid game or team %q", r[:4])
 	}
-	if r[4] == "" || r[4] == "NOT YET SUBMITTED" || r[4] == "ALL PLAYERS AVAILABLE" {
-		notice := strings.Join(strings.Fields(strings.Join(r[4:], " ")), " ")
-		if notice == "NOT YET SUBMITTED" || notice == "ALL PLAYERS AVAILABLE" {
-			slog.Debug("Skipping team-level injury notice", "team", base.Team, "matchup", base.Matchup, "report_timestamp", base.ReportTimestamp, "notice", notice)
-			return nil, nil
-		}
+	if notice := strings.Join(strings.Fields(strings.Join(r[4:], " ")), " "); injuryNotice.MatchString(notice) {
+		slog.Debug("Skipping team-level injury notice", "team", base.Team, "matchup", base.Matchup, "report_timestamp", base.ReportTimestamp, "notice", notice)
+		return nil, nil
 	}
 	if r[4] == "" || r[4] == "-" {
 		return nil, fmt.Errorf("missing player name")
@@ -128,20 +130,23 @@ func parseInjuryRow(base *model.Injury, r []string) (*model.Injury, error) {
 	if a.PlayerName == "" {
 		return nil, fmt.Errorf("invalid player name %q", r[4])
 	}
-	a.RawReason = r[6]
-	a.Reason = optional(r[6])
-	status := r[5]
-	if base.ReportFormat == "legacy" {
-		a.Category = optional(r[5])
-		status = r[7]
-		a.PreviousStatus = optional(r[8])
-	} else if category, detail, ok := strings.Cut(r[6], " - "); ok {
-		a.Category = optional(category)
-		a.Reason = optional(detail)
+	cell := func(label string) string {
+		if i := slices.Index(columns, label); i >= 0 {
+			return r[i]
+		}
+		return ""
 	}
-	if base.ReportFormat == "transitional" {
-		a.PreviousStatus = optional(r[7])
+	a.RawReason = cell("Reason")
+	a.Reason = optional(a.RawReason)
+	a.Category = optional(cell("Category"))
+	a.PreviousStatus = optional(cell("PreviousStatus"))
+	if !slices.Contains(columns, "Category") {
+		if category, detail, ok := strings.Cut(a.RawReason, " - "); ok {
+			a.Category = optional(category)
+			a.Reason = optional(detail)
+		}
 	}
+	status := cell("CurrentStatus")
 	switch status {
 	case "Available", "Probable", "Questionable", "Doubtful", "Out":
 		a.CurrentStatus = status

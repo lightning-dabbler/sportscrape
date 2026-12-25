@@ -128,3 +128,26 @@ func TestInjuryReportFilenames(t *testing.T) {
 		}
 	}
 }
+
+func TestInjuryGarbledReport(t *testing.T) {
+	s := NewInjuriesScraper(WithInjuriesDate("2019-11-13"))
+	s.Init()
+	defer s.Close()
+	s.reportInterval = 0
+	requests := 0
+	s.client.Transport = injuryTransport(func(r *http.Request) (int, []byte) {
+		requests++
+		require.NotEqual(t, garbledReport, r.URL.String())
+		return 404, nil
+	})
+	d, err := time.Parse(time.DateOnly, s.Date)
+	require.NoError(t, err)
+	urls := reportURLs(d)
+	require.Contains(t, urls, garbledReport)
+	_, retrieved, skipped, err := s.reports(urls, s.Date)
+	require.NoError(t, err)
+	require.Zero(t, retrieved)
+	require.Equal(t, 1, skipped)
+	require.Equal(t, 23, requests)
+	require.Equal(t, 1, s.Scrape().Context.Skips)
+}

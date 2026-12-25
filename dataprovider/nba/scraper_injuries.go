@@ -21,6 +21,10 @@ import (
 const reportBase = "https://ak-static.cms.nba.com/referee/injury/"
 const reportIndex = "https://www.nba.com/players/injury-report"
 
+// The cells in this published PDF are shifted out of their columns, so its
+// rows cannot be read reliably.
+const garbledReport = reportBase + "Injury-Report_2019-11-13_03PM.pdf"
+
 // InjuriesScraper returns all rows from official NBA reports in publication order.
 type InjuriesScraper struct {
 	Scraper
@@ -196,11 +200,17 @@ func (s *InjuriesScraper) download(url string) ([]byte, error) {
 	return nil, err
 }
 
-// reports reads the available PDFs one at a time, in publication order.
-func (s *InjuriesScraper) reports(urls []string, day string) ([]model.Injury, int, error) {
+// reports reads the available PDFs one at a time, in publication order. It also
+// returns how many were retrieved and how many were skipped as garbled.
+func (s *InjuriesScraper) reports(urls []string, day string) ([]model.Injury, int, int, error) {
 	var rows []model.Injury
-	retrieved := 0
+	retrieved, skipped := 0, 0
 	for i, url := range urls {
+		if url == garbledReport {
+			slog.Warn("Skipping garbled NBA injury report", "url", url)
+			skipped++
+			continue
+		}
 		// The archive blocks clients that send requests too quickly.
 		if i > 0 {
 			time.Sleep(s.reportInterval)
@@ -212,20 +222,20 @@ func (s *InjuriesScraper) reports(urls []string, day string) ([]model.Injury, in
 			continue
 		}
 		if err != nil {
-			return nil, 0, fmt.Errorf("%s: %w", url, err)
+			return nil, 0, 0, fmt.Errorf("%s: %w", url, err)
 		}
 		report, err := parseReport(data, url, pull)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		if !s.Latest && report.timestamp.In(eastern).Format(time.DateOnly) != day {
-			return nil, 0, fmt.Errorf("unexpected publication date in %s", url)
+			return nil, 0, 0, fmt.Errorf("unexpected publication date in %s", url)
 		}
 		rows = append(rows, report.players...)
 		retrieved++
 	}
-	slog.Info("NBA injury reports", "date", day, "retrieved", retrieved, "unavailable", len(urls)-retrieved, "players", len(rows))
-	return rows, retrieved, nil
+	slog.Info("NBA injury reports", "date", day, "retrieved", retrieved, "skipped", skipped, "unavailable", len(urls)-retrieved-skipped, "players", len(rows))
+	return rows, retrieved, skipped, nil
 }
 
 func (s *InjuriesScraper) Scrape() (out sportscrape.MatchupOutput[model.Injury]) {
@@ -244,11 +254,12 @@ func (s *InjuriesScraper) Scrape() (out sportscrape.MatchupOutput[model.Injury])
 	games := newInjuryGames(s)
 	retrieved := 0
 	collect := func(urls []string, day string) error {
-		rows, n, err := s.reports(urls, day)
+		rows, n, skipped, err := s.reports(urls, day)
 		if err != nil {
 			return err
 		}
 		retrieved += n
+		out.Context.Skips += skipped
 		if n == 0 {
 			slog.Warn("No accessible NBA injury reports", "date", day)
 		}
@@ -292,7 +303,7 @@ func (s *InjuriesScraper) Scrape() (out sportscrape.MatchupOutput[model.Injury])
 	for _, game := range slices.Sorted(maps.Keys(games.skipped)) {
 		slog.Warn("Skipping NBA injuries for unscheduled game", "game", game, "rows", games.skipped[game])
 	}
-	out.Context.Skips = len(games.skipped)
+	out.Context.Skips += len(games.skipped)
 	warnInjuryCollisions(out.Output)
 	return
 }

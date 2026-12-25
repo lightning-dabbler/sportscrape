@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 ### Fixed
+- NBA `injuries` exports now read two more report layouts from late 2019 (November 15 to 19, and December 16 and 17) and All-Star break reports that repeat a "NOT YET SUBMITTED" notice. Previously, one such report failed the whole export (#197)
+- NBA `injuries` exports skip the 3 PM report from 2019-11-13 with a warning and count it in the skipped total, because its PDF has cells in the wrong columns. The other reports from that date are now exported (#197)
 
 ## [1.17.0] - 2026-12-24
 ### Changed
