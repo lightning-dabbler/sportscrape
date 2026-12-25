@@ -3,6 +3,7 @@
 package nba
 
 import (
+	"bytes"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,7 +16,7 @@ import (
 )
 
 func scheduleCard(id, away, home, tipoff string) string {
-	return fmt.Sprintf(`{"cardData":{"gameId":%q,"gameTimeUtc":%q,"seasonYear":"2023-24","awayTeam":{"teamId":1,"teamName":"Warriors","teamTricode":%q},"homeTeam":{"teamId":2,"teamName":"Jazz","teamTricode":%q}}}`, id, tipoff, away, home)
+	return fmt.Sprintf(`{"cardData":{"gameId":%q,"gameTimeUtc":%q,"seasonYear":"2023-24","seasonType":"Regular Season","awayTeam":{"teamId":1,"teamName":"Warriors","teamTricode":%q},"homeTeam":{"teamId":2,"teamName":"Jazz","teamTricode":%q}}}`, id, tipoff, away, home)
 }
 
 func schedulePage(cards ...string) []byte {
@@ -38,21 +39,28 @@ func TestInjuryGameMatch(t *testing.T) {
 	calls := 0
 	games := scheduledGames(t, func(*http.Request) (int, []byte) {
 		calls++
-		return 200, schedulePage(scheduleCard("0022300570", "GSW", "DAL", tipoff))
+		return 200, bytes.Replace(schedulePage(scheduleCard("0022300570", "GSW", "DAL", tipoff)), []byte("Jazz"), []byte("Mavericks"), 1)
 	})
 	rows := []model.Injury{
 		{GameDate: "2024-01-17", Matchup: "GSW@DAL", Team: "Golden State Warriors", PlayerName: "Joe Smith"},
+		{GameDate: "2024-01-17", Matchup: "GSW@DAL", Team: "Dallas Mavericks", PlayerName: "Joe Smith"},
 		{GameDate: "2024-01-17", Matchup: "GSW@UTA", Team: "Utah Jazz", PlayerName: "Postponed One"},
 		{GameDate: "2024-01-17", Matchup: "GSW@UTA", Team: "Utah Jazz", PlayerName: "Postponed Two"},
 	}
 	for range 2 {
 		got, err := games.match(rows)
 		require.NoError(t, err)
-		require.Len(t, got, 1)
-		require.Equal(t, "0022300570", got[0].EventID)
+		require.Len(t, got, 2)
+		for i, teamID := range []int64{1, 2} {
+			require.Equal(t, "0022300570", got[i].EventID)
+			require.Equal(t, "2023-24", got[i].SeasonYear)
+			require.Equal(t, "Regular Season", got[i].SeasonType)
+			require.EqualValues(t, 1, got[i].AwayTeamID)
+			require.EqualValues(t, 2, got[i].HomeTeamID)
+			require.Equal(t, teamID, got[i].TeamID)
+		}
 		require.Equal(t, tipoff, got[0].EventTime.Format(time.RFC3339))
 		require.Equal(t, got[0].EventTime.UnixMilli(), got[0].EventTimeParquet)
-		require.EqualValues(t, 1, *got[0].TeamID)
 	}
 	require.Equal(t, 1, calls)
 	require.Equal(t, map[string]int{"2024-01-17 GSW@UTA": 4}, games.skipped)
@@ -79,6 +87,26 @@ func TestInjuryScheduleErrors(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 			require.Empty(t, games.skipped)
 		})
+	}
+}
+
+func TestInjuryMatchErrors(t *testing.T) {
+	valid := model.Matchup{SeasonYear: "2023-24", SeasonType: "Regular Season", AwayTeamID: 1, AwayTeam: "Warriors", HomeTeamID: 2, HomeTeam: "Jazz"}
+	for want, change := range map[string]func(*model.Matchup, *model.Injury){
+		"missing season year":  func(m *model.Matchup, _ *model.Injury) { m.SeasonYear = "" },
+		"missing season type":  func(m *model.Matchup, _ *model.Injury) { m.SeasonType = "" },
+		"missing home team ID": func(m *model.Matchup, _ *model.Injury) { m.HomeTeamID = 0 },
+		"missing away team ID": func(m *model.Matchup, _ *model.Injury) { m.AwayTeamID = 0 },
+		`team "Chicago Bulls"`: func(_ *model.Matchup, a *model.Injury) { a.Team = "Chicago Bulls" },
+	} {
+		m, a := valid, model.Injury{GameDate: "2024-01-17", Matchup: "GSW@UTA", Team: "Utah Jazz"}
+		change(&m, &a)
+		games := newInjuryGames(NewInjuriesScraper())
+		games.schedules[a.GameDate] = schedule{a.Matchup: m}
+		_, err := games.match([]model.Injury{a})
+		require.ErrorContains(t, err, want)
+		require.ErrorContains(t, err, "GSW@UTA")
+		require.ErrorContains(t, err, "2024-01-17")
 	}
 }
 

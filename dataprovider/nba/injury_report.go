@@ -128,8 +128,7 @@ func parseInjuryRow(base *model.Injury, r []string) (*model.Injury, error) {
 	if a.PlayerName == "" {
 		return nil, fmt.Errorf("invalid player name %q", r[4])
 	}
-	rawReason := r[6]
-	a.RawReason = &rawReason
+	a.RawReason = r[6]
 	a.Reason = optional(r[6])
 	status := r[5]
 	if base.ReportFormat == "legacy" {
@@ -145,7 +144,7 @@ func parseInjuryRow(base *model.Injury, r []string) (*model.Injury, error) {
 	}
 	switch status {
 	case "Available", "Probable", "Questionable", "Doubtful", "Out":
-		a.CurrentStatus = &status
+		a.CurrentStatus = status
 	default:
 		return nil, fmt.Errorf("unexpected status %q for %s", status, a.PlayerName)
 	}
