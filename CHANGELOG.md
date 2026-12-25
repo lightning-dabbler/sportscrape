@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-25
+### Changed
+
+### Fixed
+
 ## [1.17.0] - 2026-12-24
 ### Changed
 - **Breaking for Go callers of the NBA `injuries` feed:** `SeasonYear`, `SeasonType`, `HomeTeamID`, `AwayTeamID`, `TeamID`, `CurrentStatus` and `RawReason` are now plain values instead of pointers. Their Parquet columns are now required. JSON output is unchanged (#193)
